@@ -239,9 +239,58 @@ function plantaDoPost_(req){
   throw new Error('Acción no válida.');
 }
 
-// ----- Desde el editor: crea los 5 usuarios de prueba. Las contraseñas temporales salen en el Registro. -----
+// ----- Desde el editor: crea los usuarios de prueba (uno por rol + un segundo envasador) y prueba
+// el recorrido completo por la misma entrada que usa la APK (plantaDoPost_), sin publicar nada.
+// Al final deja a cada usuario con contraseña temporal nueva (sale en el Registro) y borra la orden de prueba.
+var PLANTA_PRUEBA_USUARIOS_=[['prueba.jefe','jefe_produccion'],['prueba.supervisor','supervisor'],['prueba.almacen','almacenista'],['prueba.envasado','envasado'],['prueba.envasado2','envasado'],['prueba.calidad','calidad']];
 function adminCrearUsuariosPlantaPrueba(){
   requireOwnerEditor_();
-  [['prueba.jefe','jefe_produccion'],['prueba.supervisor','supervisor'],['prueba.almacen','almacenista'],['prueba.envasado','envasado'],['prueba.calidad','calidad']]
-    .forEach(function(x){try{adminCrearUsuario(x[0],x[1],'produccion');}catch(e){Logger.log(x[0]+' -> '+e.message);}});
+  PLANTA_PRUEBA_USUARIOS_.forEach(function(x){try{adminCrearUsuario(x[0],x[1],'produccion');}catch(e){Logger.log(x[0]+' -> '+e.message);}});
+}
+function adminProbarAppPlanta(){
+  requireOwnerEditor_();ensurePortalConfig_();
+  var log=[],ok=function(c,m){log.push((c?'OK   ':'FALLA ')+m);if(!c)throw new Error(m);},tok={},claves={};
+  var post=function(req){req.app='produccion';return plantaDoPost_(req);};
+  var llamar=function(u,fn,arg){return post({a:'rpc',token:tok[u],fn:fn,args:[arg||{}]});};
+  var idPrueba='PRUEBA-'+Date.now();
+  try{
+    PLANTA_PRUEBA_USUARIOS_.forEach(function(x){
+      var u=x[0],rec=getUserRec_(u);
+      if(!rec){rec={role:x[1],active:true,failed:0,lockedUntil:0,createdAt:new Date().toISOString(),modules:['produccion']};}
+      if(rec.role!==x[1])throw new Error(u+' ya existe con otro rol ('+rec.role+'). No se toca.');
+      var tmp=tempPassword_();setPassword_(rec,tmp);rec.mustChange=true;rec.active=true;rec.failed=0;rec.lockedUntil=0;saveUserRec_(u,rec);
+      var r=post({a:'login',usuario:u,contrasena:tmp});ok(r.mustChange===true,u+': ingreso con clave temporal pide cambio');
+      var nueva='Pr'+newToken_().slice(0,10)+'7';post({a:'cambiarClave',token:r.token,actual:tmp,nueva:nueva});
+      r=post({a:'login',usuario:u,contrasena:nueva});ok(r.role===x[1]&&!r.mustChange,u+': ingreso con clave nueva como '+x[1]);tok[u]=r.token;
+    });
+    var malo=false;try{post({a:'login',usuario:'prueba.jefe',contrasena:'mala-1234'});}catch(e){malo=/incorrectos/.test(e.message);}ok(malo,'clave mala rechazada');
+    var noPlanta=false;try{llamar('prueba.envasado','getData');}catch(e){noPlanta=/no permitida|MODULO/.test(e.message);}ok(noPlanta,'envasado no puede pedir cartera');
+    var inv=llamar('prueba.supervisor','plantaInventario');ok(inv.filas.length>0,'bodega 21: '+inv.filas.length+' referencias');
+    var cat=llamar('prueba.jefe','plantaCatalogo');ok(cat.productos.length>0,'catálogo: '+cat.productos.length+' productos con fórmula');
+    var noInv=false;try{llamar('prueba.almacen','plantaInventario');}catch(e){noInv=true;}ok(noInv,'almacén no ve bodega 21');
+    var p=cat.productos[0],o=llamar('prueba.supervisor','plantaCrearOrden',{id:idPrueba,k:idPrueba+'c',codigo:p[0],producto:'PRUEBA APP · '+p[1],plan:10,asignados:['prueba.envasado'],nota:'Orden de prueba automática'});
+    ok(o.estado==='Programada','orden creada '+o.numero+' con '+o.empaque.length+' materiales de empaque');
+    var o2=llamar('prueba.supervisor','plantaCrearOrden',{id:idPrueba,k:idPrueba+'c'});ok(o2.id===o.id,'reintento no duplica');
+    var vis=function(u){return post({a:'rpc',token:tok[u],fn:'plantaInicio',args:[]}).ordenes.some(function(x){return x.id===idPrueba;});};
+    ok(vis('prueba.envasado')&&!vis('prueba.envasado2'),'solo el envasador asignado la ve');
+    var a=function(u,acc,d){d=d||{};d.id=idPrueba;d.accion=acc;d.k=idPrueba+acc+u;return llamar(u,'plantaAccion',d);};
+    o=a('prueba.envasado','iniciar');ok(o.estado==='En proceso'&&o.inicioSinMaterial,'envasado inicia sin material');
+    o=a('prueba.almacen','enviar_aprobacion');ok(o.material==='Por aprobar'&&o.asignados===undefined,'almacén envía a aprobación (ve solo empaque)');
+    o=a('prueba.jefe','aceptar_material');ok(o.material==='Listo','jefe acepta empaque');
+    o=a('prueba.supervisor','programar_pausa',{inicio:Date.now()+3600000,minutos:10,motivo:'Prueba'});ok(o.agenda.length===1,'supervisor programa pausa');
+    o=a('prueba.envasado','pausar',{motivo:'Prueba pausa'});ok(o.estado==='Pausada','envasado reporta pausa');
+    o=a('prueba.envasado','reanudar');ok(o.estado==='En proceso','envasado reanuda');
+    o=a('prueba.envasado','cerrar',{hechas:10});ok(o.estado==='En calidad','envasado cierra y manda a calidad');
+    o=a('prueba.calidad','dictamen',{aprobadas:8,motivo:'Prueba parcial'});ok(o.estado==='Cerrada'&&o.aprobadas===8&&o.rechazadas===2,'calidad aprueba 8 de 10');
+    ok(post({a:'lote',token:tok['prueba.calidad'],ops:[]}).inicio.rol==='calidad','lote responde');
+  }catch(e){log.push('ERROR '+e.message);}
+  finally{
+    // Borra la orden y eventos de prueba.
+    try{['APP_ORDENES','APP_EVENTOS'].forEach(function(n){var sh=plantaHoja_(n),v=sh.getDataRange().getValues(),col=n==='APP_ORDENES'?0:3;for(var i=v.length-1;i>=1;i--)if(String(v[i][col])===idPrueba)sh.deleteRow(i+1);});}catch(e){log.push('No se pudo borrar la prueba: '+e.message);}
+    Object.keys(tok).forEach(function(u){logout(tok[u]);});
+    PLANTA_PRUEBA_USUARIOS_.forEach(function(x){var rec=getUserRec_(x[0]);if(!rec||rec.role!==x[1])return;var t=tempPassword_();setPassword_(rec,t);rec.mustChange=true;saveUserRec_(x[0],rec);claves[x[0]]=t;});
+  }
+  Logger.log(log.join('\n'));
+  Logger.log('Usuarios de prueba (clave temporal, se cambia al primer ingreso):\n'+Object.keys(claves).map(function(u){return u+'  '+claves[u];}).join('\n'));
+  return log;
 }

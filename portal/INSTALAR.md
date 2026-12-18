@@ -21,5 +21,5 @@ if(PLANTA_ROLES_[rec.role])return ['produccion'];
 ```
 **ProduccionServidor** · `PROD_ROLES_` agrega `'jefe_produccion','supervisor'` (pueden ver la pestaña Producción del portal).
 
-3. Desde el editor ejecutar `adminCrearUsuariosPlantaPrueba` → contraseñas temporales en el Registro.
+3. Desde el editor ejecutar `adminProbarAppPlanta`: crea los usuarios de prueba, recorre el flujo por la misma entrada de la APK, borra la orden de prueba y deja en el Registro las claves temporales.
 4. La APK necesita una implementación `/exec` en `www/config.js` → `API_URL`. La app de despachos no cambia: solo las llamadas con `app:'produccion'` van al servidor nuevo.
