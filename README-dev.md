@@ -1,2 +1,0 @@
-# Producción · piloto 0.1.0
-Simulador sin credenciales ni datos reales. Abrir www/index.html. Los perfiles son simulados y el almacenamiento es local. No registrar operaciones reales. La consulta de inventario solo se habilita en el portal de desarrollo autorizado. Usar npm ci, npm test y npx cap add android en un clon limpio. La rama dev genera un APK de prueba. Reservar main para versiones firmadas con clave estable.
