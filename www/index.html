@@ -1,0 +1,128 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Producción · Delta Oil</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172436;font:15px/1.5 system-ui}header{background:linear-gradient(110deg,#970016,#dc0613);color:white;border-bottom:4px solid #ffdf00;padding:22px;font-size:21px;font-weight:800}header span{color:#ffeb56}main{max-width:900px;margin:auto;padding:16px}article,form,aside{background:white;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 4px 18px #2335550b}article{border-left:4px solid #e0061b}button,input,select,a{font:inherit;border-radius:10px;padding:11px;border:1px solid #d4dbe6;background:white;color:inherit;margin:4px 0;max-width:100%}input,select{width:100%}button,a{font-weight:700;cursor:pointer}button:first-child,form button{background:#cb0015;color:white;border-color:#cb0015}button:hover{box-shadow:0 3px 10px #d9001728}small,summary{color:#52647a}summary{cursor:pointer;padding:9px 0}strong{display:block;font-size:19px;margin:8px 0}em{font: bold 13px system-ui;color:#734502;background:#fff2ae;border-radius:14px;padding:5px 10px}nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}dialog{border:0;border-radius:18px;width:min(420px,95%);color:inherit}dialog::backdrop{background:#12203888}dialog form{margin:0;padding:4px;box-shadow:none}label{display:block;margin:10px 0}h2{font-size:19px}output{color:#aa0010}#stock{max-height:300px;overflow:auto}#stock div{display:flex;justify-content:space-between;gap:15px;border-bottom:1px solid #eee;padding:8px}#stock b{white-space:nowrap}
+</style></head><body><header><span>Delta Oil</span>　Producción</header><main>
+<small>SIMULADOR · Órdenes de prueba en este dispositivo</small>
+<label>Perfil de prueba<select id="rol"><option>Jefe de producción</option><option>Supervisor</option><option>Almacenista</option><option>Envasado</option><option>Calidad</option></select></label>
+<div id="panel"></div><div id="lista"></div><div id="actualiza"></div></main><dialog id="modal"><form id="datos"></form></dialog><script>
+function aplicar(rol,orden,accion,d={},ahora=Date.now()){
+  const jefe=['Supervisor','Jefe de producción'].includes(rol)
+  function exigir(ok,msg='Acción fuera de turno o sin permiso'){if(!ok)throw Error(msg)}
+  function texto(v){exigir(typeof v==='string'&&v.trim()&&v.length<=120,'Revisa los campos de texto');return v.trim()}
+  function cantidad(n,min=0){exigir(Number.isSafeInteger(n)&&n>=min&&n<=999999,'Cantidad inválida');return n}
+  const a={...orden},activa=['Programada','En proceso','Pausada'].includes(a.estado)
+  const operario=rol==='Envasado'&&a.operario===d.usuario
+  switch(accion){
+    case 'Crear':
+      exigir(jefe&&!orden)
+      Object.assign(a,{producto:texto(d.producto),plan:cantidad(d.plan,1),operario:texto(d.operario),empaque:texto(d.empaque),estado:'Programada',material:'Pendiente',pausas:[],agenda:[]})
+      break
+    case 'Enviar a aprobación':
+      exigir(rol==='Almacenista'&&activa&&a.material==='Pendiente');a.material='Por aprobar';break
+    case 'Aceptar empaque':
+      exigir(jefe&&activa&&a.material==='Por aprobar');a.material='Listo';break
+    case 'Programar pausa':
+      exigir(jefe&&activa&&Number.isFinite(d.inicio)&&d.inicio>ahora,'Revisa la fecha y el permiso')
+      a.agenda=a.agenda.concat({inicio:d.inicio,minutos:cantidad(d.minutos,1),motivo:texto(d.motivo)});break
+    case 'Iniciar':
+      exigir(operario&&a.estado==='Programada');a.inicio=ahora;a.estado='En proceso';break
+    case 'Reportar pausa':
+      exigir(operario&&a.estado==='En proceso');a.pausa={inicio:ahora,motivo:texto(d.motivo)};a.estado='Pausada';break
+    case 'Reanudar':
+      exigir(operario&&a.estado==='Pausada');a.pausas=a.pausas.concat({...a.pausa,fin:ahora});delete a.pausa;a.estado='En proceso';break
+    case 'Enviar a Calidad':
+      exigir(operario&&a.estado==='En proceso');a.hechas=cantidad(d.hechas);a.fin=ahora;a.estado='En calidad';break
+    case 'Registrar dictamen':
+      exigir(rol==='Calidad'&&a.estado==='En calidad')
+      a.aprobadas=cantidad(d.aprobadas);exigir(a.aprobadas<=a.hechas,'Las aprobadas superan lo envasado')
+      a.rechazadas=a.hechas-a.aprobadas;a.estado='Cerrada';break
+    default:throw Error('Acción desconocida')
+  }
+  a.historial=(a.historial||[]).concat({rol,accion,ahora})
+  return a
+}
+const $=id=>document.getElementById(id),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const llave='planta.demo.v1',fecha=n=>new Date(n).toLocaleString('es-CO')
+let ordenes=JSON.parse(localStorage.getItem(llave)||'null')||[aplicar('Supervisor',null,'Crear',{producto:'Lubricante de prueba · 1 L',plan:12,operario:'Equipo A',empaque:'12 envases · 12 tapas · 12 etiquetas'})],usuario='Equipo A'
+function boton(a,i=-1){return '<button data-i="'+i+'">'+a+'</button>'}
+function pintar(){
+ const r=$('rol').value,jefe=['Supervisor','Jefe de producción'].includes(r),alm=r==='Almacenista'
+ $('panel').innerHTML=jefe?'<nav>'+boton('Crear')+boton('Bodega 21')+'</nav><aside hidden id="inventario"></aside>':r==='Envasado'?'<label>Operario de prueba<select id="equipo"><option>Equipo A</option><option>Equipo B</option></select></label>':''
+ if($('equipo')){$('equipo').value=usuario;$('equipo').onchange=e=>{usuario=e.target.value;pintar()}}
+ let html=''
+ ordenes.forEach((a,i)=>{
+  let acciones=[],activa=!['En calidad','Cerrada'].includes(a.estado)
+  if(alm){
+    if(!activa)return
+    if(a.material==='Pendiente')acciones.push('Enviar a aprobación')
+  }else if(jefe&&activa){
+    if(a.material==='Por aprobar')acciones.push('Aceptar empaque')
+    acciones.push('Programar pausa')
+  }else if(r==='Envasado'){
+    if(a.operario!==usuario)return
+    acciones=({Programada:['Iniciar'],'En proceso':['Reportar pausa','Enviar a Calidad'],Pausada:['Reanudar']})[a.estado]||[]
+  }else if(r==='Calidad'){
+    if(activa)return
+    if(a.estado==='En calidad')acciones.push('Registrar dictamen')
+  }
+  html='<article><small>OP '+(i+1)+'　</small><em>'+ (alm?a.material:a.estado)+'</em><strong>'+esc(alm?a.empaque:a.producto)+'</strong>'+
+  (alm?'':esc(a.operario)+' · Meta '+a.plan+' und<br>Empaque · '+a.material+' — '+esc(a.empaque)+
+  (a.hechas!=null?'<strong>'+a.hechas+' envasadas</strong>':'')+
+  (a.estado==='Cerrada'?'<b>'+a.aprobadas+' aprobadas · '+a.rechazadas+' rechazadas</b>':'')+
+  a.agenda.map(p=>'<p>Pausa programada · '+fecha(p.inicio)+' · '+p.minutos+' min · '+esc(p.motivo)+'</p>').join('')+
+  (a.pausa?'<p>'+esc(a.pausa.motivo)+'</p>':'')+
+  '<details><summary>Historial</summary>'+a.historial.map(x=>fecha(x.ahora)+' · '+esc(x.rol)+' · '+esc(x.accion)).join('<br>')+'</details>')+
+  '<nav>'+acciones.map(x=>boton(x,i)).join('')+'</nav></article>'+html
+ })
+ $('lista').innerHTML=html||'<aside>Sin órdenes para esta vista.</aside>'
+ if(jefe)$('lista').innerHTML+='<aside><b>Disponible para Despachos · simulación</b>'+ (ordenes.map((a,i)=>a.aprobadas?'<p>OP '+(i+1)+' · '+esc(a.producto)+' · '+a.aprobadas+' und</p>':'').join('')||'<p>Sin unidades liberadas</p>')+'</aside>'
+}
+function inventario(){
+ let el=$('inventario');el.hidden=!el.hidden;if(el.hidden)return
+ el.textContent='Consulta disponible en el portal /dev con autorización de producción.'
+ if(typeof google==='undefined'||!google.script)return
+ el.textContent='Consultando bodega 21…'
+ google.script.run.withFailureHandler(()=>el.textContent='Inventario no disponible. Verifica tu acceso.').withSuccessHandler(x=>{
+ el.innerHTML='<b>Bodega 21</b> · Corte '+esc(x.fecha)+'<input type="search" placeholder="Código o producto" id="buscar"><div id="stock"></div>'
+ let buscar=el.querySelector('input')
+ buscar.oninput=()=>el.querySelector('#stock').innerHTML=x.filas.filter(f=>f.slice(0,2).join(' ').toLowerCase().includes(buscar.value.toLowerCase())).map(f=>'<div><span>'+esc(f[0])+' · '+esc(f[1])+'</span><b>'+esc(f[2])+' '+esc(f[3])+'</b></div>').join('')||'Sin coincidencias'
+ buscar.oninput()
+ }).plantaInventarioDev()
+}
+$('rol').onchange=pintar
+document.querySelector('main').onclick=e=>{
+ if(!e.target.matches('button[data-i]'))return
+ const accion=e.target.textContent,i=Number(e.target.dataset.i),a=ordenes[i],form=$('datos')
+ if(accion==='Bodega 21')return inventario()
+ const campo=(n,l,t='text')=>'<label>'+l+'<input required maxlength="120" name="'+n+'" type="'+t+'" '+(t==='number'?'min="0" step="1"':'')+'></label>'
+ let cuerpo=''
+ if(accion==='Crear')cuerpo=campo('producto','Producto y presentación')+campo('plan','Unidades programadas','number')+campo('empaque','Empaque y cantidades')+'<label>Asignar a<select name="operario"><option>Equipo A</option><option>Equipo B</option></select></label>'
+ if(accion==='Programar pausa')cuerpo=campo('inicio','Inicio','datetime-local')+campo('minutos','Minutos','number')
+ if(accion.includes('pausa'))cuerpo+=campo('motivo','Motivo')
+ if(accion==='Enviar a Calidad')cuerpo=campo('hechas','Unidades envasadas · meta '+a.plan,'number')
+ if(accion==='Registrar dictamen')cuerpo=campo('aprobadas','Aprobadas de '+a.hechas,'number')+'<p id="rechazo"></p>'
+ if(accion==='Iniciar'&&a.material!=='Listo')cuerpo='Empaque sin aprobar. Puedes iniciar la orden.'
+ form.innerHTML='<h2>'+accion+(a?' · OP '+(i+1):'')+'</h2>'+cuerpo+'<output></output><nav><button>Confirmar</button><button type="button">Cancelar</button></nav>'
+ form.querySelector('[type=button]').onclick=()=>$('modal').close()
+ if(form.elements.aprobadas)form.elements.aprobadas.oninput=e=>$('rechazo').textContent='Rechazadas · '+Math.max(0,a.hechas-Number(e.target.value))
+ form.onsubmit=ev=>{
+  ev.preventDefault()
+  try{
+   let d=Object.fromEntries(new FormData(form));d.usuario=usuario
+   for(let k of ['plan','hechas','aprobadas','minutos'])if(k in d)d[k]=Number(d[k])
+   if(d.inicio)d.inicio=Date.parse(d.inicio)
+   let copia=ordenes.slice();copia[i<0?copia.length:i]=aplicar($('rol').value,a,accion,d)
+   localStorage.setItem(llave,JSON.stringify(copia));ordenes=copia;$('modal').close();pintar()
+  }catch(error){form.querySelector('output').textContent=error.message}
+ }
+ $('modal').showModal()
+}
+pintar()
+if(window.Capacitor?.isNativePlatform()){
+ const repo='RicardoPl-deltaoil/app-produccion'
+ fetch('https://api.github.com/repos/'+repo+'/releases/latest').then(r=>r.json()).then(x=>{
+ if(/^v\d+\.\d+\.\d+$/.test(x.tag_name)&&x.tag_name.localeCompare('v0.1.0','en',{numeric:true})>0)
+ $('actualiza').innerHTML='<a target="_blank" rel="noopener" href="https://github.com/'+repo+'/releases/latest/download/produccion-delta-oil.apk">Actualizar a '+x.tag_name+'</a>'
+ }).catch(()=>{})
+}
+</script></body></html>
