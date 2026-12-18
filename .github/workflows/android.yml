@@ -9,7 +9,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,23 +30,10 @@ jobs:
           cd android
           sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/;s/versionName \"1.0\"/versionName \"$V\"/" app/build.gradle
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../produccion-pruebas.apk
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../produccion-sin-firma.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: produccion-pruebas
-          path: produccion-pruebas.apk
+          name: produccion-sin-firma
+          path: produccion-sin-firma.apk
           if-no-files-found: error
-      - if: github.ref == 'refs/heads/main'
-        env:
-          KEY: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          test -n "$KEY" && test -n "$PASS" || exit 1
-          (cd android && ./gradlew assembleRelease)
-          echo "$KEY" | base64 -d > "$RUNNER_TEMP/firma.jks"
-          SIGN=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$SIGN" sign --ks "$RUNNER_TEMP/firma.jks" --ks-pass env:PASS --out produccion-delta-oil.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$SIGN" verify produccion-delta-oil.apk
-          gh release create "v$V" produccion-delta-oil.apk --target "$GITHUB_SHA" --title "Producción $V" --notes "Producción Android" --latest

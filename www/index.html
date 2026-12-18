@@ -1,7 +1,7 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Producción · Delta Oil</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172436;font:15px/1.5 system-ui}header{background:linear-gradient(110deg,#970016,#dc0613);color:white;border-bottom:4px solid #ffdf00;padding:22px;font-size:21px;font-weight:800}header span{color:#ffeb56}main{max-width:900px;margin:auto;padding:16px}article,form,aside{background:white;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 4px 18px #2335550b}article{border-left:4px solid #e0061b}button,input,select,a{font:inherit;border-radius:10px;padding:11px;border:1px solid #d4dbe6;background:white;color:inherit;margin:4px 0;max-width:100%}input,select{width:100%}button,a{font-weight:700;cursor:pointer}button:first-child,form button{background:#cb0015;color:white;border-color:#cb0015}button:hover{box-shadow:0 3px 10px #d9001728}small,summary{color:#52647a}summary{cursor:pointer;padding:9px 0}strong{display:block;font-size:19px;margin:8px 0}em{font: bold 13px system-ui;color:#734502;background:#fff2ae;border-radius:14px;padding:5px 10px}nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}dialog{border:0;border-radius:18px;width:min(420px,95%);color:inherit}dialog::backdrop{background:#12203888}dialog form{margin:0;padding:4px;box-shadow:none}label{display:block;margin:10px 0}h2{font-size:19px}output{color:#aa0010}#stock{max-height:300px;overflow:auto}#stock div{display:flex;justify-content:space-between;gap:15px;border-bottom:1px solid #eee;padding:8px}#stock b{white-space:nowrap}
-</style></head><body><header><span>Delta Oil</span>　Producción</header><main>
+.resultados{max-height:32vh;overflow:auto}.resultados button,.elegido{width:100%;text-align:left;padding:12px;line-height:1.3}.elegido:not(:empty){background:#fff7cb;border-radius:12px}.resultados small,.elegido small{display:block;margin-top:5px}.resultados button:hover{border-color:#c90013}dialog{max-height:90dvh}input,select{font-size:16px}form button[type=button]{background:#fff;color:#9e0011}a{display:inline-block}</style></head><body><header><span>Delta Oil</span>　Producción</header><main>
 <small>SIMULADOR · Órdenes de prueba en este dispositivo</small>
 <label>Perfil de prueba<select id="rol"><option>Jefe de producción</option><option>Supervisor</option><option>Almacenista</option><option>Envasado</option><option>Calidad</option></select></label>
 <div id="panel"></div><div id="lista"></div><div id="actualiza"></div></main><dialog id="modal"><form id="datos"></form></dialog><script>
@@ -15,7 +15,7 @@ function aplicar(rol,orden,accion,d={},ahora=Date.now()){
   switch(accion){
     case 'Crear':
       exigir(jefe&&!orden)
-      Object.assign(a,{producto:texto(d.producto),plan:cantidad(d.plan,1),operario:texto(d.operario),empaque:texto(d.empaque),estado:'Programada',material:'Pendiente',pausas:[],agenda:[]})
+      Object.assign(a,{codigo:d.codigo||"",producto:texto(d.producto),plan:cantidad(d.plan,1),operario:texto(d.operario),empaque:texto(d.empaque),estado:'Programada',material:'Pendiente',pausas:[],agenda:[]})
       break
     case 'Enviar a aprobación':
       exigir(rol==='Almacenista'&&activa&&a.material==='Pendiente');a.material='Por aprobar';break
@@ -47,7 +47,7 @@ let ordenes=JSON.parse(localStorage.getItem(llave)||'null')||[aplicar('Superviso
 function boton(a,i=-1){return '<button data-i="'+i+'">'+a+'</button>'}
 function pintar(){
  const r=$('rol').value,jefe=['Supervisor','Jefe de producción'].includes(r),alm=r==='Almacenista'
- $('panel').innerHTML=jefe?'<nav>'+boton('Crear')+boton('Bodega 21')+'</nav><aside hidden id="inventario"></aside>':r==='Envasado'?'<label>Operario de prueba<select id="equipo"><option>Equipo A</option><option>Equipo B</option></select></label>':''
+ $('panel').innerHTML=jefe?'<nav>'+boton('+ Crear orden')+boton('Bodega 21')+'</nav><aside hidden id="inventario"></aside>':r==='Envasado'?'<label>Operario de prueba<select id="equipo"><option>Equipo A</option><option>Equipo B</option></select></label>':''
  if($('equipo')){$('equipo').value=usuario;$('equipo').onchange=e=>{usuario=e.target.value;pintar()}}
  let html=''
  ordenes.forEach((a,i)=>{
@@ -65,7 +65,7 @@ function pintar(){
     if(activa)return
     if(a.estado==='En calidad')acciones.push('Registrar dictamen')
   }
-  html='<article><small>OP '+(i+1)+'　</small><em>'+ (alm?a.material:a.estado)+'</em><strong>'+esc(alm?a.empaque:a.producto)+'</strong>'+
+  html='<article><small>OP '+(i+1)+'　</small><em>'+ (alm?a.material:a.estado)+'</em><strong>'+esc(alm?a.empaque:(a.codigo?a.codigo+" · ":"")+a.producto)+'</strong>'+
   (alm?'':esc(a.operario)+' · Meta '+a.plan+' und<br>Empaque · '+a.material+' — '+esc(a.empaque)+
   (a.hechas!=null?'<strong>'+a.hechas+' envasadas</strong>':'')+
   (a.estado==='Cerrada'?'<b>'+a.aprobadas+' aprobadas · '+a.rechazadas+' rechazadas</b>':'')+
@@ -77,32 +77,75 @@ function pintar(){
  $('lista').innerHTML=html||'<aside>Sin órdenes para esta vista.</aside>'
  if(jefe)$('lista').innerHTML+='<aside><b>Disponible para Despachos · simulación</b>'+ (ordenes.map((a,i)=>a.aprobadas?'<p>OP '+(i+1)+' · '+esc(a.producto)+' · '+a.aprobadas+' und</p>':'').join('')||'<p>Sin unidades liberadas</p>')+'</aside>'
 }
-function inventario(){
- let el=$('inventario');el.hidden=!el.hidden;if(el.hidden)return
- el.textContent='Consulta disponible en el portal /dev con autorización de producción.'
- if(typeof google==='undefined'||!google.script)return
- el.textContent='Consultando bodega 21…'
- google.script.run.withFailureHandler(()=>el.textContent='Inventario no disponible. Verifica tu acceso.').withSuccessHandler(x=>{
- el.innerHTML='<b>Bodega 21</b> · Corte '+esc(x.fecha)+'<input type="search" placeholder="Código o producto" id="buscar"><div id="stock"></div>'
- let buscar=el.querySelector('input')
- buscar.oninput=()=>el.querySelector('#stock').innerHTML=x.filas.filter(f=>f.slice(0,2).join(' ').toLowerCase().includes(buscar.value.toLowerCase())).map(f=>'<div><span>'+esc(f[0])+' · '+esc(f[1])+'</span><b>'+esc(f[2])+' '+esc(f[3])+'</b></div>').join('')||'Sin coincidencias'
- buscar.oninput()
- }).plantaInventarioDev()
+let inventarioActual,seleccion
+function normalizar(x){return String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+function buscarProductos(filas,q){
+ const partes=normalizar(q).split(/\s+/)
+ return filas.filter(f=>{const clave=normalizar(f[0]+' '+f[1]);return partes.every(p=>clave.includes(p))})
 }
+function validarInventario(x){
+ if(!x||typeof x.fecha!=='string'||!Array.isArray(x.filas)||!x.filas.length||x.filas.length>20000||
+ !x.filas.every(f=>Array.isArray(f)&&f.length===4&&f[0]&&typeof f[1]==='string'&&f[1].trim()&&f.every(c=>['string','number'].includes(typeof c))))throw Error('Archivo inválido. Descarga el corte desde Bodega 21 en el piloto.')
+ return x
+}
+function ficha(f){return '<b>'+esc(f[1])+'</b><small>Ref. '+esc(f[0])+' · Saldo '+esc(f[2])+' '+esc(f[3])+'</small>'}
+function catalogo(el,crear,previo){
+ const web=typeof google!=='undefined'&&google.script
+ function mostrar(x){
+  if(!el.isConnected)return
+  inventarioActual=validarInventario(x)
+  el.innerHTML='<small>Bodega 21 · '+esc(x.fecha.replace('T',' '))+'</small><input type="search" placeholder="Buscar por nombre o código" aria-label="Buscar producto"><div class="resultados"></div><div class="elegido"></div>'
+  let input=el.querySelector('input'),lista=el.querySelector('.resultados'),elegido=el.querySelector('.elegido')
+  function elegir(f){
+   if(!crear)return abrirOrden(f)
+   seleccion=f;input.hidden=true;lista.hidden=true
+   elegido.innerHTML=ficha(f)+'<button type="button">Cambiar producto</button>'
+   elegido.querySelector('button').onclick=()=>{seleccion=null;input.hidden=lista.hidden=false;elegido.innerHTML='';input.focus()}
+  }
+  input.oninput=()=>{
+   let productos=buscarProductos(x.filas,input.value)
+   lista.innerHTML=productos.length?'<small>'+productos.length+' referencias · '+(crear?'Selecciona una':'Toca para crear una orden')+'</small>':'Sin coincidencias'
+   productos.forEach(f=>{let b=document.createElement('button');b.type='button';b.innerHTML=ficha(f);b.onclick=()=>elegir(f);lista.append(b)})
+  }
+  input.oninput();if(previo)elegir(previo)
+  if(!crear){
+   let btn=document.createElement('button');btn.type='button';btn.textContent=web?'Descargar corte para la APK':'Cambiar corte'
+   btn.onclick=()=>{if(!web)return importar()
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));a.download='bodega21.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+   el.append(btn)
+  }
+ }
+ function importar(){
+  el.innerHTML='<p>Abre el piloto con la cuenta autorizada. En Bodega 21 descarga el corte y selecciónalo aquí.</p><a target="_blank" rel="noopener" href="https://script.google.com/macros/s/AKfycbzhZFSoXfrw-TbGUbcCK7-Gju9nSjlb7rUNnq1lgEs/dev?planta=piloto">Abrir piloto seguro ↗</a><label>Importar corte de bodega 21<input type="file" accept=".json,application/json"></label><output></output>'
+  el.querySelector('input').onchange=async e=>{try{let file=e.target.files[0];if(!file)return;if(file.size>5000000)throw Error();mostrar(JSON.parse(await file.text()))}catch{el.querySelector('output').textContent='Selecciona el archivo bodega21.json del piloto.'}}
+ }
+ if(inventarioActual&&(crear||!web))return mostrar(inventarioActual)
+ if(!web)return importar()
+ el.textContent='Consultando inventario…'
+ google.script.run.withFailureHandler(()=>el.textContent='No se pudo consultar el inventario. Revisa tus permisos.').withSuccessHandler(x=>{try{mostrar(x)}catch{el.textContent='Inventario sin referencias válidas.'}}).plantaInventarioDev()
+}
+function inventario(){
+ let el=$('inventario');el.hidden=!el.hidden;if(!el.hidden)catalogo(el,false)
+}
+function abrirOrden(f){abrir('Crear',-1,f)}
 $('rol').onchange=pintar
 document.querySelector('main').onclick=e=>{
  if(!e.target.matches('button[data-i]'))return
- const accion=e.target.textContent,i=Number(e.target.dataset.i),a=ordenes[i],form=$('datos')
+ abrir(e.target.textContent.replace("+ Crear orden","Crear"),Number(e.target.dataset.i))
+}
+function abrir(accion,i,previo){
+ seleccion=null;const a=ordenes[i],form=$('datos')
  if(accion==='Bodega 21')return inventario()
  const campo=(n,l,t='text')=>'<label>'+l+'<input required maxlength="120" name="'+n+'" type="'+t+'" '+(t==='number'?'min="0" step="1"':'')+'></label>'
  let cuerpo=''
- if(accion==='Crear')cuerpo=campo('producto','Producto y presentación')+campo('plan','Unidades programadas','number')+campo('empaque','Empaque y cantidades')+'<label>Asignar a<select name="operario"><option>Equipo A</option><option>Equipo B</option></select></label>'
+ if(accion==='Crear')cuerpo='<div id="catalogo"></div>'+campo('plan','Unidades programadas','number')+campo('empaque','Empaque y cantidades')+'<label>Asignar a<select name="operario"><option>Equipo A</option><option>Equipo B</option></select></label>'
  if(accion==='Programar pausa')cuerpo=campo('inicio','Inicio','datetime-local')+campo('minutos','Minutos','number')
  if(accion.includes('pausa'))cuerpo+=campo('motivo','Motivo')
  if(accion==='Enviar a Calidad')cuerpo=campo('hechas','Unidades envasadas · meta '+a.plan,'number')
  if(accion==='Registrar dictamen')cuerpo=campo('aprobadas','Aprobadas de '+a.hechas,'number')+'<p id="rechazo"></p>'
  if(accion==='Iniciar'&&a.material!=='Listo')cuerpo='Empaque sin aprobar. Puedes iniciar la orden.'
  form.innerHTML='<h2>'+accion+(a?' · OP '+(i+1):'')+'</h2>'+cuerpo+'<output></output><nav><button>Confirmar</button><button type="button">Cancelar</button></nav>'
+ if(accion==='Crear')catalogo($('catalogo'),true,previo)
  form.querySelector('[type=button]').onclick=()=>$('modal').close()
  if(form.elements.aprobadas)form.elements.aprobadas.oninput=e=>$('rechazo').textContent='Rechazadas · '+Math.max(0,a.hechas-Number(e.target.value))
  form.onsubmit=ev=>{
@@ -111,6 +154,7 @@ document.querySelector('main').onclick=e=>{
    let d=Object.fromEntries(new FormData(form));d.usuario=usuario
    for(let k of ['plan','hechas','aprobadas','minutos'])if(k in d)d[k]=Number(d[k])
    if(d.inicio)d.inicio=Date.parse(d.inicio)
+   if(accion==='Crear'){if(!seleccion)throw Error('Selecciona un producto de bodega 21');d.codigo=String(seleccion[0]);d.producto=seleccion[1]}
    let copia=ordenes.slice();copia[i<0?copia.length:i]=aplicar($('rol').value,a,accion,d)
    localStorage.setItem(llave,JSON.stringify(copia));ordenes=copia;$('modal').close();pintar()
   }catch(error){form.querySelector('output').textContent=error.message}
@@ -120,8 +164,9 @@ document.querySelector('main').onclick=e=>{
 pintar()
 if(window.Capacitor?.isNativePlatform()){
  const repo='RicardoPl-deltaoil/app-produccion'
+ $('actualiza').innerHTML='<a target="_blank" rel="noopener" href="https://github.com/'+repo+'/releases/latest">Consultar actualizaciones · 0.2.0</a>'
  fetch('https://api.github.com/repos/'+repo+'/releases/latest').then(r=>r.json()).then(x=>{
- if(/^v\d+\.\d+\.\d+$/.test(x.tag_name)&&x.tag_name.localeCompare('v0.1.0','en',{numeric:true})>0)
+ if(/^v\d+\.\d+\.\d+$/.test(x.tag_name)&&x.tag_name.localeCompare('v0.2.0','en',{numeric:true})>0)
  $('actualiza').innerHTML='<a target="_blank" rel="noopener" href="https://github.com/'+repo+'/releases/latest/download/produccion-delta-oil.apk">Actualizar a '+x.tag_name+'</a>'
  }).catch(()=>{})
 }
