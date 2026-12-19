@@ -19,6 +19,9 @@ var PLANTA_GRUPOS_EMPAQUE_={'0004':1,'0005':1,'0006':1,'0007':1,'0009':1};
 var PLANTA_COLS_=['id','numero','estado','material','codigo','producto','plan','asignados','fechaProgramada','creadoPor','creadoEn','actualizadoEn','hechas','aprobadas','rechazadas','json'];
 var PLANTA_EV_COLS_=['fecha','usuario','rol','orden','accion','k','detalle'];
 var PLANTA_DIAS_CERRADAS_=3;
+// Listas tomadas de la app anterior (ERP_PLANTA). Se pueden cambiar aquí.
+var PLANTA_HERRAMIENTAS_=['FILTRO','CODO','BOMBA','PRENSA','1B','4B'];
+var PLANTA_MOTIVOS_=['Cambio de tarea programación','Descanso Programado','Capacitacion/bienestar','Ajuste de parametros envasadora','Falta de material','Falla de máquina','Otro'];
 
 // Funciones que la APK puede llamar (doPost con app:'produccion').
 // Funciones del portal web que los roles de planta también pueden usar.
@@ -36,18 +39,29 @@ function plantaAplicar_(rol,usuario,orden,accion,d,ahora){
   function exigir(ok,msg){if(!ok)throw new Error(msg||'No tienes permiso para esta acción o la orden no está en ese paso.');}
   function texto(v,max,opcional){v=String(v==null?'':v).replace(/[\u0000-\u001f]/g,' ').trim();if(opcional&&!v)return '';exigir(v&&v.length<=(max||200),'Revisa los campos de texto.');return v;}
   function cantidad(n,min){n=Number(n);exigir(isFinite(n)&&Math.floor(n)===n&&n>=(min||0)&&n<=999999,'Cantidad inválida.');return n;}
+  function lista(v,max){return (Array.isArray(v)?v:(v==null||v===''?[]:[v])).map(function(x){return String(x==null?'':x).trim().toLowerCase();}).filter(String).filter(function(x,i,arr){return arr.indexOf(x)===i;}).slice(0,max||15);}
+  function num(v){if(v===''||v==null)return null;v=Number(v);exigir(isFinite(v)&&v>=0,'Revisa los números.');return v;}
+  var iso=new Date(ahora).toISOString();
+  // Registro por operario (para REGISTRO_OPERARIOS): entra al iniciar o al sumarse, sale al cerrar o al quitarlo.
+  function abrirOps(codigos){a.registroOperarios=a.registroOperarios||[];codigos.forEach(function(c){a.registroOperarios.push({codigo:c,inicio:iso});});}
+  function cerrarOps(codigos){(a.registroOperarios||[]).forEach(function(r){if(!r.fin&&(!codigos||codigos.indexOf(r.codigo)>=0))r.fin=iso;});}
   var jefe=plantaEsJefe_(rol),a=orden?JSON.parse(JSON.stringify(orden)):{},activa=!!PLANTA_ESTADOS_ACTIVOS_[a.estado];
-  var mia=rol==='envasado'&&(a.asignados||[]).indexOf(usuario)>=0;
+  // Envasado: la orden es suya si se la asignaron, o si no tiene usuario asignado (cualquier envasador la toma).
+  var mia=rol==='envasado'&&(!(a.asignados||[]).length||(a.asignados||[]).indexOf(usuario)>=0);
   var detalle={};
   switch(accion){
     case 'crear':
       exigir(jefe&&!orden);
-      var asig=(Array.isArray(d.asignados)?d.asignados:[d.asignados]).map(function(x){return String(x||'').trim().toLowerCase();}).filter(String);
-      exigir(asig.length>0&&asig.length<=10,'Asigna al menos un envasador.');
+      var asig=lista(d.asignados,10),ops=lista(d.operarios,15);
+      exigir(asig.length>0||ops.length>0,'Asigna operarios o un envasador.');
+      var pesos=d.pesos||{};
       a={id:texto(d.id,40),numero:texto(d.numero,30),codigo:texto(d.codigo,20),producto:texto(d.producto,160),plan:cantidad(d.plan,1),
         asignados:asig,fechaProgramada:texto(d.fechaProgramada,10,true),nota:texto(d.nota,300,true),
         estado:'Programada',material:'Pendiente',empaque:Array.isArray(d.empaque)?d.empaque.slice(0,40):[],
-        agenda:[],pausas:[],creadoPor:usuario,creadoEn:new Date(ahora).toISOString()};
+        operarios:ops,herramienta:texto(d.herramienta,30,true),prioridad:d.prioridad==null||d.prioridad===''?null:cantidad(d.prioridad,1),
+        lote:texto(d.lote,80,true),pesos:{min:num(pesos.min),optimo:num(pesos.optimo),max:num(pesos.max)},
+        refNombre:texto(d.refNombre,160,true),refPP:texto(d.refPP,160,true),factorGalones:num(d.factorGalones),
+        agenda:[],pausas:[],registroOperarios:[],creadoPor:usuario,creadoEn:iso};
       break;
     case 'enviar_aprobacion': // almacén: material de empaque alistado
       exigir(rol==='almacenista'&&activa&&a.material==='Pendiente');
@@ -62,12 +76,17 @@ function plantaAplicar_(rol,usuario,orden,accion,d,ahora){
       var ini=Number(d.inicio);exigir(jefe&&activa&&isFinite(ini)&&ini>ahora-60000,'Revisa la fecha de la pausa.');
       a.agenda=(a.agenda||[]).concat({inicio:new Date(ini).toISOString(),minutos:cantidad(d.minutos,1),motivo:texto(d.motivo,200),por:usuario});detalle=a.agenda[a.agenda.length-1];break;
     case 'reasignar':
-      exigir(jefe&&activa);var nuevos=(Array.isArray(d.asignados)?d.asignados:[]).map(function(x){return String(x||'').trim().toLowerCase();}).filter(String);
-      exigir(nuevos.length>0&&nuevos.length<=10,'Asigna al menos un envasador.');detalle={antes:a.asignados,despues:nuevos};a.asignados=nuevos;break;
+      // Jefe o supervisor cambian envasadores y operarios, también con la orden en marcha.
+      exigir(jefe&&activa);var nuevos=lista(d.asignados,10),nops=lista(d.operarios,15),antes=a.operarios||[];
+      exigir(nuevos.length>0||nops.length>0,'Asigna operarios o un envasador.');
+      if(a.estado!=='Programada'){cerrarOps(antes.filter(function(c){return nops.indexOf(c)<0;}));abrirOps(nops.filter(function(c){return antes.indexOf(c)<0;}));}
+      detalle={antes:{asignados:a.asignados,operarios:antes},despues:{asignados:nuevos,operarios:nops}};a.asignados=nuevos;a.operarios=nops;break;
     case 'anular':
       exigir(jefe&&a.estado==='Programada');a.estado='Anulada';a.anulada={por:usuario,en:new Date(ahora).toISOString(),motivo:texto(d.motivo,200)};break;
     case 'iniciar':
-      exigir(mia&&a.estado==='Programada');a.estado='En proceso';a.inicio=new Date(ahora).toISOString();a.iniciadaPor=usuario;a.inicioSinMaterial=a.material!=='Listo';break;
+      exigir(mia&&a.estado==='Programada');
+      var opsIni=lista(d.operarios,15);if(opsIni.length)a.operarios=opsIni;exigir((a.operarios||[]).length>0,'Marca los operarios que trabajan en la orden.');
+      a.estado='En proceso';a.inicio=iso;a.iniciadaPor=usuario;a.inicioSinMaterial=a.material!=='Listo';a.registroOperarios=[];abrirOps(a.operarios);break;
     case 'pausar': // pausa no programada
       exigir(mia&&a.estado==='En proceso');a.estado='Pausada';a.pausa={inicio:new Date(ahora).toISOString(),motivo:texto(d.motivo,200),por:usuario};detalle.motivo=a.pausa.motivo;break;
     case 'reanudar':
@@ -75,7 +94,8 @@ function plantaAplicar_(rol,usuario,orden,accion,d,ahora){
     case 'cerrar': // enviar a calidad, aunque no esté completa
       exigir(mia&&(a.estado==='En proceso'||a.estado==='Pausada'));
       if(a.pausa){a.pausas=(a.pausas||[]).concat({inicio:a.pausa.inicio,fin:new Date(ahora).toISOString(),motivo:a.pausa.motivo,por:a.pausa.por,programada:false});delete a.pausa;}
-      a.hechas=cantidad(d.hechas,0);a.fin=new Date(ahora).toISOString();a.cerradaPor=usuario;a.notaCierre=texto(d.nota,300,true);a.incompleta=a.hechas<a.plan;a.estado='En calidad';
+      a.hechas=cantidad(d.hechas,0);a.fin=iso;a.cerradaPor=usuario;a.notaCierre=texto(d.nota,300,true);a.incompleta=a.hechas<a.plan;a.estado='En calidad';
+      if(d.lote!=null&&String(d.lote).trim())a.lote=texto(d.lote,80);cerrarOps(null);
       exigir(!a.incompleta||a.notaCierre,'Escribe por qué la orden queda incompleta.');
       detalle={hechas:a.hechas,plan:a.plan};break;
     case 'dictamen': // calidad: aprobación total o parcial
@@ -95,7 +115,7 @@ function plantaVisible_(rol,usuario,o,ahora){
   var reciente=Date.parse(o.actualizadoEn||o.creadoEn)>(ahora||Date.now())-PLANTA_DIAS_CERRADAS_*86400000;
   var activa=!!PLANTA_ESTADOS_ACTIVOS_[o.estado];
   if(plantaEsJefe_(rol))return activa||o.estado==='En calidad'||reciente;
-  if(rol==='envasado')return (o.asignados||[]).indexOf(usuario)>=0&&(activa||(o.estado==='En calidad'&&reciente));
+  if(rol==='envasado')return (!(o.asignados||[]).length||(o.asignados||[]).indexOf(usuario)>=0)&&(activa||(o.estado==='En calidad'&&reciente));
   if(rol==='almacenista')return activa&&(o.material!=='Listo'||reciente);
   if(rol==='calidad')return o.estado==='En calidad'||(o.estado==='Cerrada'&&reciente);
   return false;
@@ -108,6 +128,35 @@ function plantaRecortar_(rol,o){
 function plantaCalcEmpaque_(componentes,plan,saldos){
   return (componentes||[]).filter(function(c){return String(c[0]).slice(0,3)==='001'&&PLANTA_GRUPOS_EMPAQUE_[String(c[0]).slice(3,7)];})
     .map(function(c){var req=Math.round(c[4]*plan*1000)/1000;return {codigo:c[0],descripcion:c[1],unidad:c[3],porUnidad:c[4],requerido:req,saldo:saldos&&saldos[c[0]]!=null?saldos[c[0]]:null};});
+}
+
+// Órdenes de la app con la forma de ERP_PLANTA (PROGRAMACION, PARADAS, REGISTRO_OPERARIOS), en texto como getDisplayValues.
+// fF(iso)→'dd/MM/yyyy', fH(iso)→'H:mm:ss'. Cada fila lleva al final un número de fila (como prodDatos).
+var PLANTA_ERP_COLS_={
+  PROGRAMACION:['ID_Orden','Fecha','ID_Ref','Cantidad_Programada','Herramienta','Estatus','Hora_Inicio','Hora_Fin','Cantidad_Real','Observaciones','Prioridad','Lote/Fecha FP','Equipo_Envasado','Fecha_Fin','Fecha FF','Pesos_referencia','Material_Alistado','Ref_PP','Galones_Programados'],
+  PARADAS:['ID_Parada','ID_Orden','Hora_Inicio_Parada','Hora_Fin_Parada','Motivo','Detalle'],
+  REGISTRO_OPERARIOS:['ID_Registro','ID_Orden','Codigo_Operario','Hora_Inicio_Operario','Hora_Fin_Operario']};
+function plantaFilasErp_(ordenes,fF,fH,ahora){
+  var P=[PLANTA_ERP_COLS_.PROGRAMACION.slice()],R=[PLANTA_ERP_COLS_.PARADAS.slice()],O=[PLANTA_ERP_COLS_.REGISTRO_OPERARIOS.slice()];
+  ahora=ahora||Date.now();
+  var fecha=function(v){if(!v)return '';if(/^\d{4}-\d{2}-\d{2}$/.test(v)){var m=v.split('-');return m[2]+'/'+m[1]+'/'+m[0];}return fF(v);};
+  (ordenes||[]).forEach(function(o){
+    if(o.estado==='Anulada')return;
+    var id=o.numero||o.id,fin=o.estado==='En calidad'||o.estado==='Cerrada',pz=o.pesos||{};
+    var pesos=pz.min!=null||pz.optimo!=null||pz.max!=null?'PESO MÌNIMO '+(pz.min==null?'':pz.min)+' PESO ÒPTIMO '+(pz.optimo==null?'':pz.optimo)+' PESO MÀXIMO '+(pz.max==null?'':pz.max)+' ':'';
+    var obs=[o.nota,o.notaCierre,o.aprobadas!=null?'Calidad: '+o.aprobadas+' aprobadas, '+o.rechazadas+' rechazadas'+(o.motivoRechazo?' ('+o.motivoRechazo+')':''):''].filter(String).join(' · ');
+    P.push([id,fecha(o.fechaProgramada||o.creadoEn),o.refNombre||o.producto,String(o.plan),o.herramienta||'',fin?'Finalizada':'Programada',
+      o.inicio?fH(o.inicio):'',o.fin?fH(o.fin):'',o.hechas!=null?String(o.hechas):'',obs,o.prioridad!=null?String(o.prioridad):'',o.lote||'',
+      (o.operarios||[]).join(' , '),o.inicio?fF(o.fin||o.inicio):'','',pesos,o.material==='Listo'?'TRUE':'',o.refPP||'',
+      o.factorGalones!=null?String(Math.round(o.plan*o.factorGalones*100)/100):'',P.length+1]);
+    var pausas=(o.pausas||[]).slice();if(o.pausa)pausas.push({inicio:o.pausa.inicio,fin:'',motivo:o.pausa.motivo});
+    // Pausas programadas que ya pasaron con la orden en marcha.
+    (o.agenda||[]).forEach(function(g){var i=Date.parse(g.inicio),f=i+g.minutos*60000,ini=Date.parse(o.inicio),ff=o.fin?Date.parse(o.fin):ahora;
+      if(o.inicio&&i>=ini&&i<ff&&i<=ahora)pausas.push({inicio:g.inicio,fin:new Date(Math.min(f,ff)).toISOString(),motivo:g.motivo,programada:true});});
+    pausas.forEach(function(x,i){var m=String(x.motivo||''),k=m.indexOf(' · ');R.push([id+'-P'+(i+1),id,fH(x.inicio),x.fin?fH(x.fin):'',k>0?m.slice(0,k):m,k>0?m.slice(k+3):'',R.length+1]);});
+    (o.registroOperarios||[]).forEach(function(r,i){O.push([id+'-O'+(i+1),id,r.codigo,fH(r.inicio),r.fin?fH(r.fin):'',O.length+1]);});
+  });
+  return {PROGRAMACION:P,PARADAS:R,REGISTRO_OPERARIOS:O};
 }
 
 // ---------- servidor ----------
@@ -149,12 +198,38 @@ function plantaUsuariosRol_(rol){
   var all=authProps_().getProperties();
   return Object.keys(all).filter(function(k){return k.indexOf('USER_')===0;}).map(function(k){var r=JSON.parse(all[k]);return r.active&&r.role===rol?k.slice(5):null;}).filter(String).sort();
 }
+// Lista OPERARIOS de ERP_PLANTA (solo lectura): [[código, nombre]].
+function plantaOperarios_(){
+  var hit=prodCacheGet_('plantaOps');if(hit)return hit;
+  var sh=SpreadsheetApp.openById(PROD_ERP_ID_).getSheetByName('OPERARIOS'),v=sh?sh.getRange(2,1,Math.max(1,sh.getLastRow()-1),2).getDisplayValues():[];
+  var out=v.filter(function(r){return String(r[0]).trim()&&String(r[1]).trim();}).map(function(r){return [String(r[0]).trim(),String(r[1]).trim()];}).sort(function(a,b){return a[1].localeCompare(b[1]);});
+  prodCachePut_('plantaOps',out,600);return out;
+}
+// REFERENCIAS de ERP_PLANTA por código (ID_Ref = código SIIGO sin los 00 de adelante): nombre, PP y factor de galones.
+function plantaReferencia_(codigo){
+  var c13=prodCod13_(codigo),sh=SpreadsheetApp.openById(PROD_ERP_ID_).getSheetByName('REFERENCIAS');if(!sh)return {};
+  var v=sh.getRange(2,1,Math.max(1,sh.getLastRow()-1),4).getDisplayValues();
+  for(var i=0;i<v.length;i++)if(prodCod13_(v[i][0])===c13)return {refNombre:String(v[i][1]).trim(),refPP:String(v[i][2]).trim(),factorGalones:Number(String(v[i][3]).replace(',','.'))||null};
+  return {};
+}
+// Modo prueba: abrir el portal con ?fuente=app (ej. la URL /dev + ?fuente=app). Solo esa vista lee las órdenes de la app;
+// sin el parámetro, el portal, el editor y los disparadores siguen leyendo ERP_PLANTA.
+function plantaComoErp_(hojas){
+  var tz='America/Bogota',fF=function(v){return Utilities.formatDate(new Date(v),tz,'dd/MM/yyyy');},fH=function(v){return Utilities.formatDate(new Date(v),tz,'H:mm:ss');};
+  var f=plantaFilasErp_(plantaLeer_(),fF,fH,Date.now());Object.keys(f).forEach(function(k){hojas[k]=f[k];});return hojas;
+}
+function plantaValidarOperarios_(lista){
+  if(!Array.isArray(lista)||!lista.length)return;var ok={};plantaOperarios_().forEach(function(r){ok[r[0]]=1;});
+  lista.forEach(function(c){if(!ok[String(c).trim()])throw new Error('El operario '+c+' no está en la lista OPERARIOS.');});
+}
 function plantaInicio(){
   var rol=plantaRol_(),ahora=Date.now();
   var ordenes=plantaLeer_().filter(function(o){return plantaVisible_(rol,CURRENT_USER_,o,ahora);}).map(function(o){delete o._fila;return plantaRecortar_(rol,o);})
     .sort(function(a,b){return String(b.creadoEn||'').localeCompare(String(a.creadoEn||''));});
   var out={usuario:CURRENT_USER_,rol:rol,jefe:plantaEsJefe_(rol),ordenes:ordenes,hora:new Date(ahora).toISOString()};
-  if(out.jefe)out.envasadores=plantaUsuariosRol_('envasado');
+  out.motivos=PLANTA_MOTIVOS_;
+  if(out.jefe||rol==='envasado'){try{out.operarios=plantaOperarios_();}catch(e){out.operarios=[];}}
+  if(out.jefe){out.envasadores=plantaUsuariosRol_('envasado');out.herramientas=PLANTA_HERRAMIENTAS_;}
   return out;
 }
 // Inventario real de bodega 21 (RAW_SIIGO.json): [código, descripción, saldo, unidad].
@@ -187,11 +262,13 @@ function plantaEmpaqueProducto(p){
 function plantaCrearOrden(p){
   plantaJefe_();p=p||{};
   var env=plantaUsuariosRol_('envasado');(Array.isArray(p.asignados)?p.asignados:[]).forEach(function(u){if(env.indexOf(String(u).toLowerCase())<0)throw new Error('El usuario '+u+' no es envasador activo.');});
+  plantaValidarOperarios_(p.operarios);
   var lock=prodLock_();
   try{
     if(plantaYaHecho_(p.k)){var ya=plantaLeer_().filter(function(o){return o.id===p.id;})[0];if(ya){delete ya._fila;return ya;}}
     var empaque=[];try{empaque=plantaEmpaqueProducto({codigo:p.codigo,plan:p.plan});}catch(e){}
     var d=JSON.parse(JSON.stringify(p));d.id=String(p.id||Utilities.getUuid()).slice(0,40);d.numero=plantaNumero_();d.empaque=empaque;
+    try{var ref=plantaReferencia_(p.codigo);d.refNombre=ref.refNombre||'';d.refPP=ref.refPP||'';d.factorGalones=ref.factorGalones;}catch(e){}
     var r=plantaAplicar_(CURRENT_ROLE_,CURRENT_USER_,null,'crear',d,Date.now());
     plantaGuardar_(r.orden);plantaEvento_(r.orden,'crear',p.k,{plan:r.orden.plan,asignados:r.orden.asignados});
     return r.orden;
@@ -203,6 +280,7 @@ function plantaAccion(p){
   try{
     var o=plantaLeer_().filter(function(x){return x.id===String(p.id||'');})[0];if(!o)throw new Error('No existe la orden.');
     if(plantaYaHecho_(p.k)){delete o._fila;return plantaRecortar_(rol,o);}
+    if(acc==='reasignar'||acc==='iniciar')plantaValidarOperarios_(p.operarios);
     if(acc==='reasignar'){var env=plantaUsuariosRol_('envasado');(p.asignados||[]).forEach(function(u){if(env.indexOf(String(u).toLowerCase())<0)throw new Error('El usuario '+u+' no es envasador activo.');});}
     var fila=o._fila,r=plantaAplicar_(rol,CURRENT_USER_,o,acc,p,Date.now());r.orden._fila=fila;
     plantaGuardar_(r.orden);plantaEvento_(r.orden,acc,p.k,r.detalle);
@@ -268,21 +346,29 @@ function adminProbarAppPlanta(){
     var inv=llamar('prueba.supervisor','plantaInventario');ok(inv.filas.length>0,'bodega 21: '+inv.filas.length+' referencias');
     var cat=llamar('prueba.jefe','plantaCatalogo');ok(cat.productos.length>0,'catálogo: '+cat.productos.length+' productos con fórmula');
     var noInv=false;try{llamar('prueba.almacen','plantaInventario');}catch(e){noInv=true;}ok(noInv,'almacén no ve bodega 21');
-    var p=cat.productos[0],o=llamar('prueba.supervisor','plantaCrearOrden',{id:idPrueba,k:idPrueba+'c',codigo:p[0],producto:'PRUEBA APP · '+p[1],plan:10,asignados:['prueba.envasado'],nota:'Orden de prueba automática'});
+    var ops=plantaOperarios_().slice(0,3).map(function(r){return r[0];});ok(ops.length>=2,'lista OPERARIOS: '+plantaOperarios_().length+' operarios');
+    var p=cat.productos[0],o=llamar('prueba.supervisor','plantaCrearOrden',{id:idPrueba,k:idPrueba+'c',codigo:p[0],producto:'PRUEBA APP · '+p[1],plan:10,asignados:['prueba.envasado'],operarios:[ops[0],ops[1]],herramienta:'FILTRO',prioridad:1,lote:'PRUEBA',pesos:{min:1,optimo:2,max:3},nota:'Orden de prueba automática'});
     ok(o.estado==='Programada','orden creada '+o.numero+' con '+o.empaque.length+' materiales de empaque');
     var o2=llamar('prueba.supervisor','plantaCrearOrden',{id:idPrueba,k:idPrueba+'c'});ok(o2.id===o.id,'reintento no duplica');
     var vis=function(u){return post({a:'rpc',token:tok[u],fn:'plantaInicio',args:[]}).ordenes.some(function(x){return x.id===idPrueba;});};
     ok(vis('prueba.envasado')&&!vis('prueba.envasado2'),'solo el envasador asignado la ve');
     var a=function(u,acc,d){d=d||{};d.id=idPrueba;d.accion=acc;d.k=idPrueba+acc+u;return llamar(u,'plantaAccion',d);};
-    o=a('prueba.envasado','iniciar');ok(o.estado==='En proceso'&&o.inicioSinMaterial,'envasado inicia sin material');
+    o=a('prueba.envasado','iniciar');ok(o.estado==='En proceso'&&o.inicioSinMaterial&&o.registroOperarios.length===2,'envasado inicia sin material con 2 operarios');
     o=a('prueba.almacen','enviar_aprobacion');ok(o.material==='Por aprobar'&&o.asignados===undefined,'almacén envía a aprobación (ve solo empaque)');
     o=a('prueba.jefe','aceptar_material');ok(o.material==='Listo','jefe acepta empaque');
-    o=a('prueba.supervisor','programar_pausa',{inicio:Date.now()+3600000,minutos:10,motivo:'Prueba'});ok(o.agenda.length===1,'supervisor programa pausa');
+    o=a('prueba.supervisor','programar_pausa',{inicio:Date.now()+3600000,minutos:10,motivo:'Descanso Programado'});ok(o.agenda.length===1,'supervisor programa pausa');
+    o=a('prueba.supervisor','reasignar',{asignados:['prueba.envasado'],operarios:[ops[0],ops[2]||ops[1]]});ok(o.registroOperarios.length>=2,'supervisor cambia operarios con la orden en marcha');
     o=a('prueba.envasado','pausar',{motivo:'Prueba pausa'});ok(o.estado==='Pausada','envasado reporta pausa');
     o=a('prueba.envasado','reanudar');ok(o.estado==='En proceso','envasado reanuda');
     o=a('prueba.envasado','cerrar',{hechas:10});ok(o.estado==='En calidad','envasado cierra y manda a calidad');
     o=a('prueba.calidad','dictamen',{aprobadas:8,motivo:'Prueba parcial'});ok(o.estado==='Cerrada'&&o.aprobadas===8&&o.rechazadas===2,'calidad aprueba 8 de 10');
     ok(post({a:'lote',token:tok['prueba.calidad'],ops:[]}).inicio.rol==='calidad','lote responde');
+    var erp=plantaComoErp_({}),fila=erp.PROGRAMACION.filter(function(r){return String(r[0]).indexOf('OE-')===0&&r[2]&&String(r[9]).indexOf('8 aprobadas')>=0;}).pop();
+    ok(!!fila&&fila[5]==='Finalizada'&&fila[8]==='10','vista ERP: PROGRAMACION '+(erp.PROGRAMACION.length-1)+', PARADAS '+(erp.PARADAS.length-1)+', REGISTRO_OPERARIOS '+(erp.REGISTRO_OPERARIOS.length-1));
+    CURRENT_USER_='prueba.jefe';CURRENT_ROLE_='jefe_produccion';
+    var dErp=prodDatos({forzar:true}),dApp=prodDatos({forzar:true,fuente:'app'});CURRENT_USER_='';CURRENT_ROLE_='';
+    ok(!dErp.fuente&&dErp.hojas.PROGRAMACION.length>1&&String(dErp.hojas.PROGRAMACION[1][0]).indexOf('OE-')!==0,'portal sin parámetro lee ERP_PLANTA ('+(dErp.hojas.PROGRAMACION.length-1)+' filas)');
+    ok(dApp.fuente==='app'&&dApp.hojas.PROGRAMACION.slice(1).every(function(r){return String(r[0]).indexOf('OE-')===0;}),'portal con ?fuente=app lee la app ('+(dApp.hojas.PROGRAMACION.length-1)+' filas)');
   }catch(e){log.push('ERROR '+e.message);}
   finally{
     // Borra la orden y eventos de prueba.

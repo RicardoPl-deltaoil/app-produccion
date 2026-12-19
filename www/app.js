@@ -110,7 +110,9 @@ function tablaEmpaque(o,editable){
 function tarjeta(o,s){
   var acc=L.acciones(s.role,s.user,o),alm=s.role==='almacenista',pend=pendiente(o.id);
   var h='<div class="card op '+cls(o.estado)+'"><div><span class="chip">'+esc(o.numero||'')+'</span><span class="chip '+cls(o.estado)+'">'+esc(o.estado)+'</span><span class="chip m-'+cls(o.material)+'">Empaque: '+esc(o.material)+'</span>'+(pend?'<span class="chip pend">Por enviar</span>':'')+'</div>';
-  h+='<h3>'+esc(o.producto)+'</h3><div class="meta">'+esc(o.codigo)+' · Meta '+num(o.plan)+' und'+(o.fechaProgramada?' · '+esc(o.fechaProgramada):'')+(o.asignados?' · '+esc(o.asignados.join(', ')):'')+'</div>';
+  h+='<h3>'+esc(o.producto)+'</h3><div class="meta">'+esc(o.codigo)+' · Meta '+num(o.plan)+' und'+(o.fechaProgramada?' · '+esc(o.fechaProgramada):'')+(o.herramienta?' · '+esc(o.herramienta):'')+(o.prioridad?' · Prioridad '+esc(o.prioridad):'')+'</div>';
+  if(!alm){var eq=(o.operarios||[]).map(nombreOp).join(', ');h+='<div class="meta">'+(eq?'👷 '+esc(eq):'')+(o.asignados&&o.asignados.length?' · 📱 '+esc(o.asignados.join(', ')):'')+(o.lote?' · Lote '+esc(o.lote):'')+'</div>';
+    var pz=o.pesos||{};if(pz.min!=null||pz.optimo!=null||pz.max!=null)h+='<div class="meta">Peso mín '+num(pz.min)+' · óptimo '+num(pz.optimo)+' · máx '+num(pz.max)+'</div>';}
   if(o.hechas!=null)h+='<div class="meta"><b>'+num(o.hechas)+'</b> envasadas'+(o.incompleta?' (incompleta)':'')+(o.aprobadas!=null?' · <b>'+num(o.aprobadas)+'</b> aprobadas · '+num(o.rechazadas)+' rechazadas':'')+'</div>';
   if(o.pausa)h+='<div class="meta">⏸ En pausa desde '+esc(cuando(o.pausa.inicio))+': '+esc(o.pausa.motivo)+'</div>';
   (o.agenda||[]).filter(function(p){return Date.parse(p.inicio)>Date.now()-p.minutos*60000;}).forEach(function(p){h+='<div class="meta">🕑 Pausa programada '+esc(cuando(p.inicio))+' · '+num(p.minutos)+' min · '+esc(p.motivo)+'</div>';});
@@ -121,29 +123,37 @@ function tarjeta(o,s){
   if(acc.length&&!pend)h+='<div class="acciones">'+acc.map(function(a,i){return '<button class="btn'+(i===0?' pri':'')+'" data-id="'+esc(o.id)+'" data-acc="'+a+'">'+esc(L.NOMBRE_ACCION[a])+'</button>';}).join('')+'</div>';
   return h+'</div>';
 }
+function motivos(){return (datos().motivos&&datos().motivos.length)?datos().motivos:L.MOTIVOS_PAUSA;}
+function nombreOp(c){var r=(datos().operarios||[]).filter(function(x){return x[0]===c;})[0];return r?r[1]+' ('+c+')':c;}
+function checksOperarios(marcados){var ops=datos().operarios||[];if(!ops.length)return '<p class="hint">No llegó la lista OPERARIOS.</p>';
+  return '<input type="search" class="filtroOps" placeholder="Buscar operario" style="margin-bottom:6px"><div class="lista" style="max-height:30vh">'+ops.map(function(r){return '<label class="check" style="padding:6px 10px" data-n="'+esc((r[1]+' '+r[0]).toLowerCase())+'"><input type="checkbox" name="op" value="'+esc(r[0])+'"'+((marcados||[]).indexOf(r[0])>=0?' checked':'')+'>'+esc(r[1])+' <small class="hint">'+esc(r[0])+'</small></label>';}).join('')+'</div>';}
+function activarFiltroOps(raiz){[].forEach.call(raiz.querySelectorAll('.filtroOps'),function(inp){inp.oninput=function(){var q=inp.value.toLowerCase().trim();[].forEach.call(inp.nextElementSibling.querySelectorAll('[data-n]'),function(l){l.hidden=q&&l.getAttribute('data-n').indexOf(q)<0;});};});}
+function marcados(raiz,nombre){return [].map.call(raiz.querySelectorAll('input[name="'+nombre+'"]:checked'),function(x){return x.value;});}
 function cerrarModal(){$('modal').hidden=true;$('mbox').innerHTML='';}
 function abrirAccion(id,acc){
   var o=(datos().ordenes||[]).filter(function(x){return x.id===id;})[0];if(!o)return;
   var c='',env=(datos().envasadores||[]);
-  if(acc==='iniciar'&&o.material!=='Listo')c='<p class="hint">El empaque aún no está aprobado. Puedes iniciar igual.</p>';
-  if(acc==='pausar')c='<label>Motivo</label><select id="mot">'+L.MOTIVOS_PAUSA.map(function(m){return '<option>'+esc(m)+'</option>';}).join('')+'</select><label>Detalle (opcional)</label><input id="det" maxlength="150">';
-  if(acc==='programar_pausa')c='<label>Inicio</label><input id="ini" type="datetime-local" required><label>Minutos</label><input id="min" type="number" min="1" step="1" required><label>Motivo</label><input id="mot" maxlength="150" required>';
+  var selMot='<label>Motivo</label><select id="mot">'+motivos().map(function(m){return '<option>'+esc(m)+'</option>';}).join('')+'</select><label>Detalle (opcional)</label><input id="det" maxlength="150">';
+  if(acc==='iniciar')c=(o.material!=='Listo'?'<p class="hint">El empaque aún no está aprobado. Puedes iniciar igual.</p>':'')+'<label>Operarios que trabajan</label>'+checksOperarios(o.operarios);
+  if(acc==='pausar')c=selMot;
+  if(acc==='programar_pausa')c='<label>Inicio</label><input id="ini" type="datetime-local" required><label>Minutos</label><input id="min" type="number" min="1" step="1" required>'+selMot;
   if(acc==='devolver_material'||acc==='anular')c='<label>Motivo</label><input id="mot" maxlength="150" required>';
-  if(acc==='reasignar')c='<label>Envasadores</label>'+env.map(function(u){return '<label class="check"><input type="checkbox" value="'+esc(u)+'"'+((o.asignados||[]).indexOf(u)>=0?' checked':'')+'>'+esc(u)+'</label>';}).join('');
-  if(acc==='cerrar')c='<label>Unidades envasadas (meta '+num(o.plan)+')</label><input id="hechas" type="number" min="0" step="1" inputmode="numeric" required><label>Nota (obligatoria si queda incompleta)</label><textarea id="nota" maxlength="300"></textarea>';
+  if(acc==='reasignar')c='<label>Operarios</label>'+checksOperarios(o.operarios)+'<label>Celular de envasado (opcional)</label>'+env.map(function(u){return '<label class="check"><input type="checkbox" name="env" value="'+esc(u)+'"'+((o.asignados||[]).indexOf(u)>=0?' checked':'')+'>'+esc(u)+'</label>';}).join('');
+  if(acc==='cerrar')c='<label>Cantidad real envasada (meta '+num(o.plan)+')</label><input id="hechas" type="number" min="0" step="1" inputmode="numeric" required><label>Lote / fecha FP</label><input id="lote" maxlength="80" value="'+esc(o.lote||'')+'"><label>Nota (obligatoria si queda incompleta)</label><textarea id="nota" maxlength="300"></textarea>';
   if(acc==='dictamen')c='<p>Envasadas: <b>'+num(o.hechas)+'</b> de '+num(o.plan)+(o.notaCierre?'<br><span class="hint">'+esc(o.notaCierre)+'</span>':'')+'</p><label>Unidades aprobadas</label><input id="apr" type="number" min="0" max="'+o.hechas+'" step="1" inputmode="numeric" required value="'+o.hechas+'"><p id="rech" class="hint">Rechazadas: 0</p><label>Motivo del rechazo</label><input id="mot" maxlength="300">';
   if(acc==='enviar_aprobacion')c='<p class="hint">Confirma lo que entregas para cada material.</p>'+tablaEmpaque(o,true)+'<label>Nota (opcional)</label><input id="nota" maxlength="300">';
   if(acc==='aceptar_material'&&o.alistado)c='<p class="hint">Alistado por '+esc(o.alistado.por)+' · '+esc(cuando(o.alistado.en))+(o.alistado.nota?'<br>'+esc(o.alistado.nota):'')+'</p>'+tablaEmpaque(o,false);
   $('mbox').innerHTML='<h2>'+esc(L.NOMBRE_ACCION[acc])+'</h2><p class="hint">'+esc(o.numero)+' · '+esc(o.producto)+'</p><form id="fa">'+c+'<div class="err" id="ea"></div><div class="acciones"><button class="btn pri">Confirmar</button><button type="button" class="btn" id="cx">Cancelar</button></div></form>';
-  $('modal').hidden=false;$('cx').onclick=cerrarModal;
+  $('modal').hidden=false;$('cx').onclick=cerrarModal;activarFiltroOps($('fa'));
   if($('apr'))$('apr').oninput=function(){$('rech').textContent='Rechazadas: '+Math.max(0,(o.hechas||0)-Number($('apr').value||0));};
   $('fa').onsubmit=function(ev){ev.preventDefault();var p={id:o.id,accion:acc},v=function(k){return $(k)?$(k).value.trim():'';};
     try{
       if(acc==='pausar')p.motivo=v('mot')+(v('det')?' · '+v('det'):'');
-      if(acc==='programar_pausa'){p.inicio=Date.parse(v('ini'));p.minutos=Number(v('min'));p.motivo=v('mot');if(!(p.inicio>Date.now()))throw new Error('La pausa debe ser a futuro.');}
+      if(acc==='programar_pausa'){p.inicio=Date.parse(v('ini'));p.minutos=Number(v('min'));p.motivo=v('mot')+(v('det')?' · '+v('det'):'');if(!(p.inicio>Date.now()))throw new Error('La pausa debe ser a futuro.');}
+      if(acc==='iniciar'){p.operarios=marcados($('fa'),'op');if(!p.operarios.length)throw new Error('Marca al menos un operario.');}
       if(acc==='devolver_material'||acc==='anular')p.motivo=v('mot');
-      if(acc==='reasignar'){p.asignados=[].map.call($('fa').querySelectorAll('input[type=checkbox]:checked'),function(x){return x.value;});if(!p.asignados.length)throw new Error('Elige al menos un envasador.');}
-      if(acc==='cerrar'){p.hechas=Number(v('hechas'));p.nota=v('nota');if(p.hechas<o.plan&&!p.nota)throw new Error('Escribe por qué queda incompleta.');}
+      if(acc==='reasignar'){p.operarios=marcados($('fa'),'op');p.asignados=marcados($('fa'),'env');if(!p.operarios.length&&!p.asignados.length)throw new Error('Elige operarios o un celular de envasado.');}
+      if(acc==='cerrar'){p.hechas=Number(v('hechas'));p.nota=v('nota');p.lote=v('lote');if(p.hechas<o.plan&&!p.nota)throw new Error('Escribe por qué queda incompleta.');}
       if(acc==='dictamen'){p.aprobadas=Number(v('apr'));p.motivo=v('mot');if(p.aprobadas>o.hechas)throw new Error('No puede superar lo envasado.');if(p.aprobadas<o.hechas&&!p.motivo)throw new Error('Escribe el motivo del rechazo.');}
       if(acc==='enviar_aprobacion'){p.nota=v('nota');p.items=(o.empaque||[]).map(function(m,i){var x=$('fa').querySelector('[data-ent="'+i+'"]');return {codigo:m.codigo,entregado:Math.max(0,Math.floor(Number(x&&x.value)||0))};});}
     }catch(e){$('ea').textContent=e.message;return;}
@@ -161,20 +171,25 @@ function vNueva(){
   var env=datos().envasadores||[];
   $('vista').innerHTML='<div class="card"><form id="fn"><label>Producto</label><input id="q" type="search" placeholder="Buscar producto por nombre o código" autocomplete="off"><div id="lp"></div><div id="sel"></div>'+
     '<label>Unidades a envasar</label><input id="plan" type="number" min="1" step="1" inputmode="numeric" required><label>Fecha programada</label><input id="fecha" type="date" value="'+new Date(Date.now()-5*3600000).toISOString().slice(0,10)+'">'+
-    '<label>Asignar a</label>'+(env.length?env.map(function(u){return '<label class="check"><input type="checkbox" value="'+esc(u)+'">'+esc(u)+'</label>';}).join(''):'<p class="hint">No hay usuarios de envasado activos.</p>')+
-    '<label>Nota (opcional)</label><input id="nota" maxlength="300"><div id="emp"></div><div class="err" id="en"></div><button class="btn pri full" style="margin-top:12px">Crear orden</button></form></div>';
+    '<label>Herramienta</label><select id="herr"><option value="">—</option>'+(datos().herramientas||[]).map(function(x){return '<option>'+esc(x)+'</option>';}).join('')+'</select>'+
+    '<label>Prioridad</label><input id="prio" type="number" min="1" step="1" inputmode="numeric" value="1"><label>Lote / fecha FP</label><input id="lote" maxlength="80">'+
+    '<label>Pesos de referencia (mín · óptimo · máx)</label><div style="display:flex;gap:6px"><input id="pmin" type="number" min="0" step="any" placeholder="Mín"><input id="popt" type="number" min="0" step="any" placeholder="Óptimo"><input id="pmax" type="number" min="0" step="any" placeholder="Máx"></div>'+
+    '<label>Operarios</label>'+checksOperarios([])+
+    '<label>Celular de envasado (opcional: si no eliges, lo ve cualquier envasado)</label>'+(env.length?env.map(function(u){return '<label class="check"><input type="checkbox" name="env" value="'+esc(u)+'">'+esc(u)+'</label>';}).join(''):'<p class="hint">No hay usuarios de envasado activos.</p>')+
+    '<label>Observaciones (opcional)</label><input id="nota" maxlength="300"><div id="emp"></div><div class="err" id="en"></div><button class="btn pri full" style="margin-top:12px">Crear orden</button></form></div>';
   var elegido=null;
   function lista(){var c=st.cat;if(!c){$('lp').innerHTML='<p class="hint">Cargando productos…</p>';return;}var f=L.buscar(c.productos,$('q').value,40);
     $('lp').innerHTML=$('q').value.trim()?'<div class="lista">'+(f.length?f.map(function(r,i){return '<button type="button" data-i="'+i+'">'+esc(r[1])+'<small>'+esc(r[0])+(r[2]!==''?' · Saldo B21 '+esc(r[2]):'')+'</small></button>';}).join(''):'<p class="hint" style="padding:10px">Sin coincidencias</p>')+'</div>':'';
     [].forEach.call($('lp').querySelectorAll('[data-i]'),function(b){b.onclick=function(){elegido=f[+b.getAttribute('data-i')];$('q').hidden=true;$('lp').innerHTML='';$('sel').innerHTML='<div class="elegido"><b>'+esc(elegido[1])+'</b><br><small>'+esc(elegido[0])+'</small><br><button type="button" class="btn" id="camb">Cambiar</button></div>';$('camb').onclick=function(){elegido=null;$('sel').innerHTML='';$('q').hidden=false;$('q').focus();};empaque();};});}
   var te;function empaque(){clearTimeout(te);te=setTimeout(function(){var n=Number($('plan').value);if(!elegido||!(n>0)){$('emp').innerHTML='';return;}
     $('emp').innerHTML='<p class="hint">Calculando empaque…</p>';rpc('plantaEmpaqueProducto',[{codigo:elegido[0],plan:n}]).then(function(e){if($('emp'))$('emp').innerHTML='<label>Empaque que pedirá a almacén</label>'+tablaEmpaque({empaque:e},false);}).catch(function(){if($('emp'))$('emp').innerHTML='';});},500);}
-  $('q').oninput=lista;$('plan').oninput=empaque;lista();
+  $('q').oninput=lista;$('plan').oninput=empaque;lista();activarFiltroOps($('fn'));
   if(!st.cat)rpc('plantaCatalogo',[]).then(function(c){st.cat=c;if(st.tab==='nueva'&&$('lp'))lista();}).catch(function(e){if($('lp'))$('lp').innerHTML='<p class="err">'+esc(e.net?'Sin conexión.':e.message)+'</p>';});
-  $('fn').onsubmit=function(ev){ev.preventDefault();var asig=[].map.call($('fn').querySelectorAll('input[type=checkbox]:checked'),function(x){return x.value;});
-    if(!elegido){$('en').textContent='Elige un producto.';return;}if(!asig.length){$('en').textContent='Asigna al menos un envasador.';return;}
+  $('fn').onsubmit=function(ev){ev.preventDefault();var asig=marcados($('fn'),'env'),ops=marcados($('fn'),'op');
+    if(!elegido){$('en').textContent='Elige un producto.';return;}if(!asig.length&&!ops.length){$('en').textContent='Elige operarios o un celular de envasado.';return;}
+    var pn=function(id){var x=$(id).value;return x===''?null:Number(x);};
     var b=ev.submitter||$('fn').querySelector('button.pri');b.disabled=true;$('en').textContent='';
-    var p={id:uid('O'),codigo:elegido[0],producto:elegido[1],plan:Number($('plan').value),fechaProgramada:$('fecha').value,asignados:asig,nota:$('nota').value.trim(),k:uid('K')};
+    var p={id:uid('O'),codigo:elegido[0],producto:elegido[1],plan:Number($('plan').value),fechaProgramada:$('fecha').value,asignados:asig,operarios:ops,herramienta:$('herr').value,prioridad:pn('prio'),lote:$('lote').value.trim(),pesos:{min:pn('pmin'),optimo:pn('popt'),max:pn('pmax')},nota:$('nota').value.trim(),k:uid('K')};
     rpc('plantaCrearOrden',[p]).then(function(o){var d=datos();d.ordenes=[o].concat(d.ordenes||[]);set(LS.datos,d);toast('Orden '+o.numero+' creada.');st.tab='ordenes';render();sync();})
       .catch(function(e){b.disabled=false;$('en').textContent=e.net?'Sin conexión: crea la orden cuando vuelva la señal.':e.message;});};
 }

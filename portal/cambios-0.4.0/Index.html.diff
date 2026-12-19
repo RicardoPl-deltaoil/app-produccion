@@ -1,0 +1,17 @@
+--- /root/portal/hoy19/Index.html	2026-12-19 10:10:15.865757996 +0000
++++ /root/portal/nuevo20/Index.html	2026-12-19 10:19:08.140052174 +0000
+@@ -1,4 +1,4 @@
+-<!doctype html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><?!= include('PortalEstilos'); ?></head><body>
++<!doctype html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><?!= include('PortalEstilos'); ?><script>window.PD_FUENTE=<?!= pdApp?"'app'":"''" ?>;</script></head><body><? if(pdApp){ ?><div style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:9999;background:#ffee00;color:#5f3d00;font:700 13px Segoe UI,sans-serif;padding:6px 14px;border-radius:14px;box-shadow:0 2px 8px #0003">MODO PRUEBA · Producción muestra los datos de la app, no ERP_PLANTA</div><? } ?>
+ <!-- ===== Ingreso con usuario y contraseña (agregado 2026-12-10, diseño corporativo) ===== -->
+ 
+ <div id="authOverlay"><div id="authCard">
+@@ -172,7 +172,7 @@
+   // Ambas consultas pasan por los permisos de sesión. Solo la vista recién montada consume la lectura inicial.
+   window.pdPrimeraCarga=new Promise(function(resolve){
+     window.apiRun().withSuccessHandler(function(datos){resolve({datos:datos});})
+-      .withFailureHandler(function(error){resolve({error:error});}).prodDatos({forzar:false,desde:''});
++      .withFailureHandler(function(error){resolve({error:error});}).prodDatos({forzar:false,desde:'',fuente:window.PD_FUENTE||''});
+   });
+ window.apiRun().withSuccessHandler(function(html){pidiendo=false;listo=true;var s=document.getElementById('mod-produccion');s.innerHTML=html;
+ [].slice.call(s.querySelectorAll('script')).forEach(function(o){var n=document.createElement('script');n.textContent=o.textContent;o.parentNode.replaceChild(n,o);});})

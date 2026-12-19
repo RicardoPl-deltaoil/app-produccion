@@ -7,6 +7,7 @@ test('botones por rol',()=>{
   assert.deepEqual(L.acciones('almacenista','a',{...o,material:'Por aprobar'}),[])
   assert.deepEqual(L.acciones('envasado','env1',o),['iniciar'])
   assert.deepEqual(L.acciones('envasado','env2',o),[])
+  assert.deepEqual(L.acciones('envasado','env2',{...o,asignados:[]}),['iniciar'])
   assert.deepEqual(L.acciones('envasado','env1',{...o,estado:'Pausada'}),['reanudar','cerrar'])
   assert.deepEqual(L.acciones('calidad','c',{...o,estado:'En calidad'}),['dictamen'])
   assert.deepEqual(L.acciones('calidad','c',o),[])

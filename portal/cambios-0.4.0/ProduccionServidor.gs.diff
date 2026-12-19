@@ -1,0 +1,31 @@
+--- /root/portal/hoy19/ProduccionServidor.gs	2026-12-19 10:10:15.865805096 +0000
++++ /root/portal/nuevo20/ProduccionServidor.gs	2026-12-19 10:19:08.141567708 +0000
+@@ -30,8 +30,8 @@
+ function prodDatos(forzar,desde){
+   prodRole_();
+   var tz='America/Bogota',now=new Date();
+-  if(forzar&&typeof forzar==='object'){desde=forzar.desde;forzar=forzar.forzar;}
+-  var base=forzar?null:prodCacheGet_('prodDatos');
++  var fuente='';if(forzar&&typeof forzar==='object'){desde=forzar.desde;fuente=forzar.fuente;forzar=forzar.forzar;}
++  var K=fuente==='app'?'prodDatosApp':'prodDatos',base=forzar?null:prodCacheGet_(K);
+   if(!base){
+     var ss=SpreadsheetApp.openById(PROD_ERP_ID_),hojas={},gid={};
+     PROD_HOJAS_.forEach(function(n){
+@@ -45,6 +45,7 @@
+       }
+       hojas[n]=v.filter(function(r,i){return i===0||r.slice(0,-1).some(function(x){return String(x).trim()!=='';});});
+     });
++    if(K==='prodDatosApp')plantaComoErp_(hojas); // ?fuente=app: órdenes de la app en vez de ERP_PLANTA (no escribe en ERP_PLANTA)
+     prodRecortar_(hojas,now);
+     var raw='';try{var fuente=prodArchivo_('RAW_SIIGO.json');if(fuente)raw=fuente.getLastUpdated().toISOString();}catch(e){}
+     base={hojas:hojas,gid:gid,erpId:PROD_ERP_ID_,siigoActualizado:raw,leido:now.toISOString()};
+@@ -53,7 +54,8 @@
+     try{base.formulas=prodFormulas_(hojas);}catch(e){base.formulas={error:String(e.message||e)};}
+     // A4: huella del contenido (no de la hora de lectura) para no repintar si nada cambió.
+     try{base.huella=Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,JSON.stringify([hojas,base.empaque,base.maestro,base.formulas]),Utilities.Charset.UTF_8));}catch(e){base.huella=base.leido;}
+-    prodCachePut_('prodDatos',base,60);
++    if(K==='prodDatosApp')base.fuente='app';
++    prodCachePut_(K,base,60);
+   }
+   var ahora={iso:now.toISOString(),fecha:Utilities.formatDate(now,tz,'yyyy-MM-dd'),min:Number(Utilities.formatDate(now,tz,'H'))*60+Number(Utilities.formatDate(now,tz,'m'))+Number(Utilities.formatDate(now,tz,'s'))/60};
+   var aj=prodAjustesCache_(),ajVer=(aj.historial[0]||{}).en||'';

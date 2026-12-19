@@ -1,0 +1,12 @@
+--- "/root/portal/hoy19/C\303\263digo.gs"	2026-12-19 10:10:15.865680459 +0000
++++ "/root/portal/nuevo20/C\303\263digo.gs"	2026-12-19 10:19:08.139862003 +0000
+@@ -5,7 +5,8 @@
+     plantaSoloDev_();
+     return HtmlService.createHtmlOutputFromFile('PlantaMovilDev').setTitle('Producción · Piloto').addMetaTag('viewport','width=device-width, initial-scale=1');
+   }
+-  return HtmlService.createTemplateFromFile('Index').evaluate().setTitle('Plataforma Operativa · Delta Oil').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);}
++  var tpl=HtmlService.createTemplateFromFile('Index');tpl.pdApp=!!(e&&e.parameter&&e.parameter.fuente==='app'); // ?fuente=app: Producción con datos de la app (prueba)
++  return tpl.evaluate().setTitle('Plataforma Operativa · Delta Oil').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);}
+ // ===== Ingreso con usuario y contraseña (agregado 2026-12-10) =====
+ // Las contraseñas NO se guardan: solo un hash (HMAC-SHA256 iterado, con sal por usuario y un secreto del proyecto)
+ // en Propiedades del script, que solo ven los editores del proyecto. Las sesiones viven en CacheService (máx. 6 h).

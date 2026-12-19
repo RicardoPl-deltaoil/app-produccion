@@ -4,7 +4,7 @@
 var ROLES={jefe_produccion:'Jefe de producción',supervisor:'Supervisor',almacenista:'Almacén',envasado:'Envasado',calidad:'Calidad',admin:'Administrador',control:'Control interno'};
 var JEFES={jefe_produccion:1,supervisor:1,admin:1,control:1};
 var ACTIVAS={'Programada':1,'En proceso':1,'Pausada':1};
-var MOTIVOS_PAUSA=['Falta de material','Falla de máquina','Cambio de referencia','Limpieza','Ajuste de máquina','Descanso','Reunión','Otro'];
+var MOTIVOS_PAUSA=['Cambio de tarea programación','Descanso Programado','Capacitacion/bienestar','Ajuste de parametros envasadora','Falta de material','Falla de máquina','Otro'];
 var NOMBRE_ACCION={enviar_aprobacion:'Enviar a aprobación',aceptar_material:'Aceptar empaque',devolver_material:'Devolver a almacén',programar_pausa:'Programar pausa',reasignar:'Reasignar',anular:'Anular',iniciar:'Iniciar',pausar:'Reportar pausa',reanudar:'Reanudar',cerrar:'Cerrar y enviar a calidad',dictamen:'Registrar dictamen'};
 function esJefe(rol){return !!JEFES[rol];}
 // Botones que ve cada rol en una orden.
@@ -17,7 +17,7 @@ function acciones(rol,usuario,o){
   }else if(rol==='almacenista'){
     if(activa&&o.material==='Pendiente')out.push('enviar_aprobacion');
   }else if(rol==='envasado'){
-    if((o.asignados||[]).indexOf(usuario)<0)return [];
+    if((o.asignados||[]).length&&(o.asignados||[]).indexOf(usuario)<0)return [];
     out=({'Programada':['iniciar'],'En proceso':['pausar','cerrar'],'Pausada':['reanudar','cerrar']})[o.estado]||[];
   }else if(rol==='calidad'){
     if(o.estado==='En calidad')out.push('dictamen');
