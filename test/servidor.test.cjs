@@ -6,7 +6,7 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,'..','portal','PlantaServido
 const ap=(rol,u,o,acc,d,t)=>ctx.plantaAplicar_(rol,u,o,acc,d,t).orden
 const T0=Date.parse('2026-12-18T13:00:00Z')
 
-function nueva(){return ap('supervisor','sup',null,'crear',{id:'X1',numero:'OE-1',codigo:'0030003000001',producto:'MOTORVID 1/4',plan:10,asignados:['env1']},T0)}
+function nueva(){return ap('supervisor','sup',null,'crear',{id:'X1',numero:'OE-1',codigo:'0030003000001',producto:'MOTORVID 1/4',plan:10,asignados:['env1'],operarios:['123','126'],herramienta:'FILTRO',prioridad:2,lote:'2710 15/12/2026',pesos:{min:100,optimo:102,max:104},refNombre:'MOTORVID PRES 1/4',refPP:'PP MOTORVID',factorGalones:0.25},T0)}
 
 test('registra funciones de la app',()=>{
   assert.equal(ctx.RPC_FUNCS_.plantaAccion,1);assert.equal(ctx.RPC_MODULE_.plantaInicio,'produccion')
@@ -15,7 +15,9 @@ test('solo jefe o supervisor crean órdenes',()=>{
   assert.throws(()=>ap('envasado','env1',null,'crear',{id:'a',numero:'1',codigo:'1',producto:'p',plan:1,asignados:['env1']}))
   assert.throws(()=>ap('almacenista','a',null,'crear',{id:'a',numero:'1',codigo:'1',producto:'p',plan:1,asignados:['env1']}))
   const o=nueva();assert.equal(o.estado,'Programada');assert.equal(o.material,'Pendiente')
-  assert.throws(()=>ap('jefe_produccion','j',null,'crear',{id:'a',numero:'1',codigo:'1',producto:'p',plan:1,asignados:[]}),/envasador/)
+  assert.throws(()=>ap('jefe_produccion','j',null,'crear',{id:'a',numero:'1',codigo:'1',producto:'p',plan:1,asignados:[]}),/operarios/)
+  const solo=ap('jefe_produccion','j',null,'crear',{id:'b',numero:'2',codigo:'1',producto:'p',plan:1,operarios:['98']});
+  assert.ok(ctx.plantaVisible_('envasado','cualquiera',solo,T0),'sin envasador asignado la ve cualquier envasador')
 })
 test('flujo completo con aprobación parcial',()=>{
   let o=nueva()
@@ -66,4 +68,30 @@ test('empaque requerido solo cuenta envases, cajas, etiquetas y tapas',()=>{
   const e=ctx.plantaCalcEmpaque_(comp,48,{'0010004000010':30})
   assert.deepEqual(e.map(x=>x.codigo),['0010004000010','0010007000002','0010006000003','0010005000001'])
   assert.equal(e[0].requerido,48);assert.equal(e[0].saldo,30);assert.equal(e[3].requerido,2);assert.equal(e[1].saldo,null)
+})
+
+const eq=(a,b,m)=>assert.deepEqual(JSON.parse(JSON.stringify(a)),b,m)
+test('operarios entran y salen, y la orden sale con la forma de ERP_PLANTA',()=>{
+  let o=nueva()
+  o=ap('envasado','env1',o,'iniciar',{},T0+0)
+  eq(o.registroOperarios.map(r=>r.codigo),['123','126'])
+  o=ap('supervisor','sup',o,'reasignar',{asignados:['env1'],operarios:['123','131']},T0+600000) // sale 126, entra 131
+  assert.equal(o.registroOperarios.find(r=>r.codigo==='126').fin,new Date(T0+600000).toISOString())
+  o=ap('supervisor','sup',o,'programar_pausa',{inicio:T0+900000,minutos:10,motivo:'Descanso Programado'},T0+600001)
+  o=ap('envasado','env1',o,'pausar',{motivo:'Falta de material · tapas'},T0+1800000)
+  o=ap('envasado','env1',o,'reanudar',{},T0+2100000)
+  o=ap('envasado','env1',o,'cerrar',{hechas:10},T0+3600000)
+  o=ap('calidad','c',o,'dictamen',{aprobadas:9,motivo:'Golpe'},T0+3700000)
+  const fF=v=>{const d=new Date(Date.parse(v)-5*3600000);return String(d.getUTCDate()).padStart(2,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/'+d.getUTCFullYear()}
+  const fH=v=>{const d=new Date(Date.parse(v)-5*3600000);return d.getUTCHours()+':'+String(d.getUTCMinutes()).padStart(2,'0')+':'+String(d.getUTCSeconds()).padStart(2,'0')}
+  const anul=ap('jefe_produccion','j',null,'crear',{id:'Z',numero:'OE-9',codigo:'1',producto:'x',plan:1,operarios:['1']},T0)
+  const e=ctx.plantaFilasErp_([o,ap('jefe_produccion','j',anul,'anular',{motivo:'no'},T0)],fF,fH,T0+4000000)
+  assert.equal(e.PROGRAMACION.length,2,'la anulada no sale')
+  const h=e.PROGRAMACION[0],f=e.PROGRAMACION[1],c=n=>f[h.indexOf(n)]
+  eq([c('ID_Orden'),c('ID_Ref'),c('Cantidad_Programada'),c('Herramienta'),c('Estatus'),c('Hora_Inicio'),c('Hora_Fin'),c('Cantidad_Real'),c('Prioridad'),c('Lote/Fecha FP'),c('Equipo_Envasado'),c('Fecha_Fin'),c('Material_Alistado'),c('Ref_PP'),c('Galones_Programados')],
+    ['OE-1','MOTORVID PRES 1/4','10','FILTRO','Finalizada','8:00:00','9:00:00','10','2','2710 15/12/2026','123 , 131','18/12/2026','','PP MOTORVID','2.5'])
+  assert.match(c('Pesos_referencia'),/PESO MÌNIMO 100 PESO ÒPTIMO 102 PESO MÀXIMO 104/)
+  assert.match(c('Observaciones'),/9 aprobadas, 1 rechazadas/)
+  eq(e.PARADAS.slice(1).map(r=>r.slice(2,6)),[['8:30:00','8:35:00','Falta de material','tapas'],['8:15:00','8:25:00','Descanso Programado','']])
+  eq(e.REGISTRO_OPERARIOS.slice(1).map(r=>r.slice(2,5)),[['123','8:00:00','9:00:00'],['126','8:00:00','8:10:00'],['131','8:10:00','9:00:00']])
 })
