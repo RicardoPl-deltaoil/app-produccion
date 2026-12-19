@@ -1,0 +1,11 @@
+--- /root/portal/hoy19/Produccion.html	2026-12-19 10:10:15.865948772 +0000
++++ /root/portal/nuevo20/Produccion.html	2026-12-19 10:19:08.141181831 +0000
+@@ -906,7 +906,7 @@
+   function ponerScroll(m){Object.keys(m).forEach(function(id){var el=root.querySelector('#'+id);if(el){el.scrollTop=m[id][0];el.scrollLeft=m[id][1];}});}
+   function cargar(forzar){
+     if(S.cargando)return;S.cargando=true;$('#pdRefresh').disabled=true;
+-    var arg={forzar:!!forzar,desde:(!forzar&&S.d)?(S.d.huella||S.d.leido):''};
++    var arg={forzar:!!forzar,desde:(!forzar&&S.d)?(S.d.huella||S.d.leido):'',fuente:window.PD_FUENTE||''};
+     function recibir(d){
+       S.cargando=false;$('#pdRefresh').disabled=false;
+       try{

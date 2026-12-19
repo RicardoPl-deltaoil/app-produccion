@@ -212,9 +212,8 @@ function plantaReferencia_(codigo){
   for(var i=0;i<v.length;i++)if(prodCod13_(v[i][0])===c13)return {refNombre:String(v[i][1]).trim(),refPP:String(v[i][2]).trim(),factorGalones:Number(String(v[i][3]).replace(',','.'))||null};
   return {};
 }
-// Modo demostración: en /dev la pestaña Producción del portal muestra las órdenes de la app en vez de ERP_PLANTA.
-// Se apaga con la propiedad del script PLANTA_DEMO = 0.
-function plantaDemo_(){try{return authProps_().getProperty('PLANTA_DEMO')!=='0'&&/\/dev$/.test(ScriptApp.getService().getUrl()||'');}catch(e){return false;}}
+// Modo prueba: abrir el portal con ?fuente=app (ej. la URL /dev + ?fuente=app). Solo esa vista lee las órdenes de la app;
+// sin el parámetro, el portal, el editor y los disparadores siguen leyendo ERP_PLANTA.
 function plantaComoErp_(hojas){
   var tz='America/Bogota',fF=function(v){return Utilities.formatDate(new Date(v),tz,'dd/MM/yyyy');},fH=function(v){return Utilities.formatDate(new Date(v),tz,'H:mm:ss');};
   var f=plantaFilasErp_(plantaLeer_(),fF,fH,Date.now());Object.keys(f).forEach(function(k){hojas[k]=f[k];});return hojas;
@@ -366,7 +365,10 @@ function adminProbarAppPlanta(){
     ok(post({a:'lote',token:tok['prueba.calidad'],ops:[]}).inicio.rol==='calidad','lote responde');
     var erp=plantaComoErp_({}),fila=erp.PROGRAMACION.filter(function(r){return String(r[0]).indexOf('OE-')===0&&r[2]&&String(r[9]).indexOf('8 aprobadas')>=0;}).pop();
     ok(!!fila&&fila[5]==='Finalizada'&&fila[8]==='10','vista ERP: PROGRAMACION '+(erp.PROGRAMACION.length-1)+', PARADAS '+(erp.PARADAS.length-1)+', REGISTRO_OPERARIOS '+(erp.REGISTRO_OPERARIOS.length-1));
-    ok(plantaDemo_()===false,'desde el editor no es /dev: el portal sigue leyendo ERP_PLANTA');
+    CURRENT_USER_='prueba.jefe';CURRENT_ROLE_='jefe_produccion';
+    var dErp=prodDatos({forzar:true}),dApp=prodDatos({forzar:true,fuente:'app'});CURRENT_USER_='';CURRENT_ROLE_='';
+    ok(!dErp.fuente&&dErp.hojas.PROGRAMACION.length>1&&String(dErp.hojas.PROGRAMACION[1][0]).indexOf('OE-')!==0,'portal sin parámetro lee ERP_PLANTA ('+(dErp.hojas.PROGRAMACION.length-1)+' filas)');
+    ok(dApp.fuente==='app'&&dApp.hojas.PROGRAMACION.slice(1).every(function(r){return String(r[0]).indexOf('OE-')===0;}),'portal con ?fuente=app lee la app ('+(dApp.hojas.PROGRAMACION.length-1)+' filas)');
   }catch(e){log.push('ERROR '+e.message);}
   finally{
     // Borra la orden y eventos de prueba.

@@ -24,22 +24,11 @@ if(PLANTA_ROLES_[rec.role])return ['produccion'];
 3. Desde el editor ejecutar `adminProbarAppPlanta`: crea los usuarios de prueba, recorre el flujo por la misma entrada de la APK, borra la orden de prueba y deja en el Registro las claves temporales.
 4. La APK necesita una implementación `/exec` en `www/config.js` → `API_URL`. La app de despachos no cambia: solo las llamadas con `app:'produccion'` van al servidor nuevo.
 
-## Versión 0.4.0 (modo prueba en /dev)
-Reemplazar todo `PlantaServidor` con la versión nueva y, en **ProduccionServidor** · `prodDatos`, cambiar 3 líneas:
-```
-  var base=forzar?null:prodCacheGet_('prodDatos');
-```
-por
-```
-  var K=plantaDemo_()?'prodDatosApp':'prodDatos',base=forzar?null:prodCacheGet_(K);
-```
-Antes de `    prodRecortar_(hojas,now);` agregar:
-```
-    if(K==='prodDatosApp')plantaComoErp_(hojas); // /dev: órdenes de la app en vez de ERP_PLANTA (solo lectura de la app)
-```
-Y cambiar `    prodCachePut_('prodDatos',base,60);` por:
-```
-    if(K==='prodDatosApp')base.fuente='app';
-    prodCachePut_(K,base,60);
-```
-Con eso, en /dev la pestaña Producción muestra las órdenes de la app como PROGRAMACION, PARADAS y REGISTRO_OPERARIOS. Las implementaciones publicadas siguen leyendo ERP_PLANTA. Para apagarlo en /dev: propiedad del script `PLANTA_DEMO = 0`.
+## Versión 0.4.0 (modo prueba con ?fuente=app)
+Archivos completos ya cambiados: `PlantaServidor`, y 4 cambios chicos (ver `portal/cambios-0.4.0/` en el repo):
+- **Código** · `doGet`: pasa `pdApp` al template de Index cuando la URL trae `?fuente=app`.
+- **Index** · define `window.PD_FUENTE`, muestra la franja "MODO PRUEBA" y manda `fuente` en la primera lectura de Producción.
+- **Produccion** · `cargar()` manda `fuente` en cada lectura.
+- **ProduccionServidor** · `prodDatos` usa caché aparte y `plantaComoErp_(hojas)` cuando `fuente==='app'`.
+
+Uso: abrir el portal /dev con `?fuente=app` al final. Sin el parámetro todo sigue leyendo ERP_PLANTA. Nada escribe en ERP_PLANTA.
