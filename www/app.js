@@ -38,12 +38,16 @@ function rpc(fn,args){return call({a:'rpc',token:(ses()||{}).token,fn:fn,args:ar
 function bandeja(){return get(LS.out,[]);}
 function encolar(fn,arg){var o=bandeja();arg.k=uid('K');o.push({k:arg.k,fn:fn,args:[arg],id:arg.id});set(LS.out,o);}
 function pendiente(id){return bandeja().some(function(x){return x.id===id;});}
+// Tiempo real: mientras la pantalla está prendida, pregunta cada ~1 s si algo cambió (respuesta corta si no).
 function sync(){
-  var s=ses();if(st.sync||!s||!s.token)return Promise.resolve();
+  var s=ses();if(!s||!s.token)return Promise.resolve();
+  if(st.sync){st.otra=true;return Promise.resolve();}
   if(!navigator.onLine){estado();return Promise.resolve();}
-  st.sync=true;estado();
-  var ops=bandeja().slice(0,15);
-  return call({a:'lote',token:s.token,ops:ops}).catch(auth).then(function(r){
+  var ops=bandeja().slice(0,15),visible=!!ops.length||!st.ver;
+  st.sync=true;st.vis=visible;st.otra=false;if(visible)estado();
+  return call({a:'lote',token:s.token,ops:ops,desde:ops.length?'':(st.ver||'')}).catch(auth).then(function(r){
+    if(r.v)st.ver=r.v;
+    if(r.sinCambios){st.lastNet='';st.nada=true;return;}st.nada=false;
     var res={};(r.resultados||[]).forEach(function(x){res[x.k]=x;});
     var errs=get(LS.err,[]),quedan=bandeja().filter(function(op){var x=res[op.k];if(!x)return true;if(x.ok)return false;if(x.reintentar)return true;errs.push(x.error);toast('No se pudo registrar: '+x.error);return false;});
     set(LS.out,quedan);set(LS.err,errs.slice(-5));
@@ -51,12 +55,19 @@ function sync(){
     if(r.inicio)set(LS.datos,r.inicio);
     st.lastNet='';
     if(quedan.length&&ops.length===15)return sync();
-  }).catch(function(e){if(e.net)st.lastNet='sin conexión con el servidor';}).then(function(){st.sync=false;if(!abierto())render(true);else estado();});
+  }).catch(function(e){if(e.net)st.lastNet='sin conexión con el servidor';}).then(function(){st.sync=false;
+    if(st.nada&&!st.lastNet){st.nada=false;}else if(!abierto())render(true);else estado();
+    if(st.otra)return sync();});
+}
+function ciclo(){
+  clearTimeout(st.loop);st.loop=null;
+  if(document.hidden){return;}
+  sync().then(function(){clearTimeout(st.loop);if(!document.hidden)st.loop=setTimeout(ciclo,st.lastNet?10000:400);});
 }
 function abierto(){return !$('modal').hidden||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'');}
 function estado(){
   var n=bandeja().length,s=ses(),dentro=!!(s&&s.token),errs=get(LS.err,[]);
-  $('btnSync').hidden=!dentro;$('btnSalir').hidden=!dentro;$('btnSync').textContent=st.sync?'…':'Actualizar';$('btnSync').disabled=st.sync;
+  $('btnSync').hidden=!dentro;$('btnSalir').hidden=!dentro;var ocup=st.sync&&st.vis;$('btnSync').textContent=ocup?'…':'Actualizar';$('btnSync').disabled=ocup;
   $('who').textContent=dentro?(s.user+' · '+(L.ROLES[s.role]||s.role)):'';
   var m='',c='';
   if(dentro&&!navigator.onLine)m='Sin señal.'+(n?' '+n+' registro(s) se enviarán solos.':'');
@@ -83,7 +94,7 @@ function vLogin(){
   app.innerHTML='<div class="logo">Producción</div><div class="card"><form id="f"><label for="u">Usuario</label><input id="u" autocomplete="username" autocapitalize="none" required value="'+esc(s&&s.user||'')+'"><label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password" required><button class="btn pri full" id="b" style="margin-top:14px">Ingresar</button><div class="err" id="e"></div></form></div><p class="hint" style="text-align:center">Usa tu usuario de la Plataforma Operativa.<br>Versión '+esc(CONFIG.VERSION)+'</p>';
   $('f').onsubmit=function(ev){ev.preventDefault();var b=$('b');b.disabled=true;$('e').textContent='';
     call({a:'login',usuario:$('u').value.trim(),contrasena:$('p').value}).then(function(r){
-      var prev=ses();if(prev&&prev.user!==r.user){set(LS.out,[]);set(LS.datos,{ordenes:[]});}
+      st.ver='';var prev=ses();if(prev&&prev.user!==r.user){set(LS.out,[]);set(LS.datos,{ordenes:[]});}
       set(LS.ses,{token:r.token,user:r.user,role:r.role});set(LS.err,[]);st.clave=!!r.mustChange;st.tab='ordenes';render();if(!r.mustChange)sync();
     }).catch(function(e){b.disabled=false;$('e').textContent=e.net?'Sin conexión con el servidor.':e.message;});};
 }
@@ -195,12 +206,11 @@ function vNueva(){
 }
 
 // ---------- arranque ----------
-$('btnSync').onclick=function(){st.inv=null;sync();};
-$('btnSalir').onclick=function(){var n=bandeja().length;if(n&&!confirm('Tienes '+n+' registro(s) sin enviar. Se enviarán cuando vuelvas a ingresar. ¿Salir?'))return;var s=ses();if(s&&s.token)call({a:'logout',token:s.token}).catch(function(){});set(LS.ses,{user:s&&s.user,token:null});render();};
+$('btnSync').onclick=function(){st.inv=null;st.ver='';sync();};
+$('btnSalir').onclick=function(){var n=bandeja().length;if(n&&!confirm('Tienes '+n+' registro(s) sin enviar. Se enviarán cuando vuelvas a ingresar. ¿Salir?'))return;var s=ses();if(s&&s.token)call({a:'logout',token:s.token}).catch(function(){});set(LS.ses,{user:s&&s.user,token:null});st.ver='';render();};
 $('modal').onclick=function(e){if(e.target===$('modal'))cerrarModal();};
 window.addEventListener('online',function(){sync();});window.addEventListener('offline',estado);
-document.addEventListener('visibilitychange',function(){if(!document.hidden){sync();revisarVersion();}});
-setInterval(function(){if(!document.hidden)sync();},60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden){ciclo();revisarVersion();}else{clearTimeout(st.loop);st.loop=null;}});
 // Actualización obligatoria, igual que la app de despachos.
 var NATIVO=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
 function revisarVersion(){if(!NATIVO||!CONFIG.UPDATE_URL||!navigator.onLine)return;
@@ -210,5 +220,5 @@ function revisarVersion(){if(!NATIVO||!CONFIG.UPDATE_URL||!navigator.onLine)retu
     $('modal').hidden=false;$('modal').onclick=null;
   }).catch(function(){});}
 revisarVersion();setInterval(revisarVersion,1800000);
-render();sync();
+render();ciclo();
 })();
