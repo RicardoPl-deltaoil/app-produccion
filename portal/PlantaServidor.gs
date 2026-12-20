@@ -178,11 +178,20 @@ function plantaFila_(o){
     var v=o[c];return v==null?'':(typeof v==='string'&&/^[=+\-@]/.test(v)?"'"+v:v);
   });
 }
-function plantaGuardar_(o){
-  var sh=plantaHoja_('APP_ORDENES'),fila=plantaFila_(o);
-  if(o._fila)sh.getRange(o._fila,1,1,fila.length).setValues([fila]);else sh.appendRow(fila);
-  SpreadsheetApp.flush();plantaMarcar_();
+// lista = todas las órdenes ya con el cambio: se publica en la caché ANTES de escribir la hoja,
+// así los otros celulares lo ven en la siguiente consulta (~0,4 s) sin esperar a Sheets.
+function plantaGuardar_(o,lista){
+  var pub=false;
+  if(lista)try{var j=JSON.stringify(lista);if(j.length<95000){var c=CacheService.getScriptCache(),v=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    c.put('plantaOrd_'+v,j,600);c.put('plantaVer',v,21600);pub=true;}}catch(e){} // primero los datos, luego el sello
+  try{
+    var sh=plantaHoja_('APP_ORDENES'),fila=plantaFila_(o);
+    if(o._fila)sh.getRange(o._fila,1,1,fila.length).setValues([fila]);else sh.appendRow(fila);
+    SpreadsheetApp.flush();
+  }catch(e){plantaMarcar_();throw e;}
+  if(!pub)plantaMarcar_();
 }
+function plantaCon_(lista,o){var x=JSON.parse(JSON.stringify(o)),hay=false;lista=lista.map(function(y){if(y.id===o.id){hay=true;return x;}return y;});if(!hay)lista.push(x);return lista;}
 // Sello de cambios: cada guardado cambia 'plantaVer'. La app pregunta cada ~1 s si cambió (barato, sin leer la hoja).
 function plantaMarcar_(){var v=Date.now().toString(36)+Math.random().toString(36).slice(2,6);CacheService.getScriptCache().put('plantaVer',v,21600);return v;}
 function plantaVer_(){return CacheService.getScriptCache().get('plantaVer')||plantaMarcar_();}
@@ -300,7 +309,7 @@ function plantaCrearOrden(p){
     var d=JSON.parse(JSON.stringify(p));d.id=String(p.id||Utilities.getUuid()).slice(0,40);d.numero=plantaNumero_();d.empaque=empaque;
     d.refNombre=ref.refNombre||'';d.refPP=ref.refPP||'';d.factorGalones=ref.factorGalones;
     var r=plantaAplicar_(CURRENT_ROLE_,CURRENT_USER_,null,'crear',d,Date.now());
-    plantaGuardar_(r.orden);plantaEvento_(r.orden,'crear',p.k,{plan:r.orden.plan,asignados:r.orden.asignados});
+    plantaGuardar_(r.orden,plantaCon_(plantaLeerRapido_(),r.orden));plantaEvento_(r.orden,'crear',p.k,{plan:r.orden.plan,asignados:r.orden.asignados});
     return r.orden;
   }finally{lock.releaseLock();}
 }
@@ -308,12 +317,12 @@ function plantaAccion(p){
   var rol=plantaRol_();p=p||{};var acc=String(p.accion||'');if(acc==='crear')throw new Error('Usa crear orden.');
   var lock=prodLock_();
   try{
-    var o=plantaLeer_().filter(function(x){return x.id===String(p.id||'');})[0];if(!o)throw new Error('No existe la orden.');
+    var todas=plantaLeer_(),o=todas.filter(function(x){return x.id===String(p.id||'');})[0];if(!o)throw new Error('No existe la orden.');
     if(plantaYaHecho_(p.k)){delete o._fila;return plantaRecortar_(rol,o);}
     if(acc==='reasignar'||acc==='iniciar')plantaValidarOperarios_(p.operarios);
     if(acc==='reasignar'){var env=plantaUsuariosRol_('envasado');(p.asignados||[]).forEach(function(u){if(env.indexOf(String(u).toLowerCase())<0)throw new Error('El usuario '+u+' no es envasador activo.');});}
     var fila=o._fila,r=plantaAplicar_(rol,CURRENT_USER_,o,acc,p,Date.now());r.orden._fila=fila;
-    plantaGuardar_(r.orden);plantaEvento_(r.orden,acc,p.k,r.detalle);
+    plantaGuardar_(r.orden,plantaCon_(todas,r.orden));plantaEvento_(r.orden,acc,p.k,r.detalle);
     delete r.orden._fila;return plantaRecortar_(rol,r.orden);
   }finally{lock.releaseLock();}
 }
