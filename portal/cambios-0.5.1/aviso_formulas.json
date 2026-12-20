@@ -1,0 +1,10 @@
+[
+ {
+  "antes": "hayFormulas:Object.keys(FORM).length>1,",
+  "despues": "hayFormulas:Object.keys(FORM).length>1,errFormulas:!d.formulas||!!d.formulas.error||!d.formulas._actualizado,"
+ },
+ {
+  "antes": "<span class=\"tag w\">Pendiente</span> No se pudo leer '+(!M.hayEmpaque?'INV_EMPAQUE_PP.json':'FORMULAS_PRODUCTOS.csv')+' en la carpeta PRODUCCION_DELTA_OIL.</td></tr>'",
+  "despues": "'+(!M.hayEmpaque||M.errFormulas?'<span class=\"tag w\">Pendiente</span> No se pudo leer '+(!M.hayEmpaque?'INV_EMPAQUE_PP.json':'FORMULAS_PRODUCTOS.csv')+' en la carpeta PRODUCCION_DELTA_OIL.':'Ninguna orden abierta tiene fórmula de empaque, así que no hay nada que calcular.')+'</td></tr>'"
+ }
+]
