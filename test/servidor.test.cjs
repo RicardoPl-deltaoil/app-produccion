@@ -90,6 +90,9 @@ test('operarios entran y salen, y la orden sale con la forma de ERP_PLANTA',()=>
   const h=e.PROGRAMACION[0],f=e.PROGRAMACION[1],c=n=>f[h.indexOf(n)]
   eq([c('ID_Orden'),c('ID_Ref'),c('Cantidad_Programada'),c('Herramienta'),c('Estatus'),c('Hora_Inicio'),c('Hora_Fin'),c('Cantidad_Real'),c('Prioridad'),c('Lote/Fecha FP'),c('Equipo_Envasado'),c('Fecha_Fin'),c('Material_Alistado'),c('Ref_PP'),c('Galones_Programados')],
     ['OE-1','MOTORVID PRES 1/4','10','FILTRO','Finalizada','8:00:00','9:00:00','10','2','2710 15/12/2026','123 , 131','18/12/2026','','PP MOTORVID','2.5'])
+  const enMarcha=ctx.plantaFilasErp_([ap('envasado','env1',nueva(),'iniciar',{},T0)],fF,fH,T0+60000).PROGRAMACION[1]
+  assert.equal(enMarcha[h.indexOf('Estatus')],'En Proceso','la orden iniciada sale En Proceso (si no, el portal borra sus horas)')
+  assert.equal(enMarcha[h.indexOf('Hora_Inicio')],'8:00:00')
   assert.match(c('Pesos_referencia'),/PESO MÌNIMO 100 PESO ÒPTIMO 102 PESO MÀXIMO 104/)
   assert.match(c('Observaciones'),/9 aprobadas, 1 rechazadas/)
   eq(e.PARADAS.slice(1).map(r=>r.slice(2,6)),[['8:30:00','8:35:00','Falta de material','tapas'],['8:15:00','8:25:00','Descanso Programado','']])

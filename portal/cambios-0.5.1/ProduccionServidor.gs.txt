@@ -1,0 +1,18 @@
+ProduccionServidor (/dev) — 3 cambios para que el modo prueba (?fuente=app) vea al momento lo que se hace en la app.
+La caché del modo prueba queda atada al sello de la app (plantaVer): cada acción la cambia, así el portal
+(que pide datos cada 6 s) trae lo nuevo enseguida en vez de esperar 60 s. El portal normal no cambia.
+
+1) Línea con  var K=fuente==='app'?'prodDatosApp':'prodDatos'
+   ANTES:  var K=fuente==='app'?'prodDatosApp':'prodDatos',base=forzar?null:prodCacheGet_(K);
+   DESPUÉS: var K=fuente==='app'?'prodDatosApp_'+plantaVer_():'prodDatos',base=forzar?null:prodCacheGet_(K);
+
+2) ANTES:  if(K==='prodDatosApp')plantaComoErp_(hojas);
+   DESPUÉS: if(fuente==='app')plantaComoErp_(hojas);
+
+3) ANTES:  if(K==='prodDatosApp')base.fuente='app';
+   DESPUÉS: if(fuente==='app')base.fuente='app';
+
+Ojo: dentro de ese bloque hay otra variable llamada "fuente" (var fuente=prodArchivo_('RAW_SIIGO.json')) que pisa
+la de arriba ANTES del cambio 3. Por eso, en esa línea cambia también el nombre:
+   ANTES:  var raw='';try{var fuente=prodArchivo_('RAW_SIIGO.json');if(fuente)raw=fuente.getLastUpdated().toISOString();}catch(e){}
+   DESPUÉS: var raw='';try{var fRaw=prodArchivo_('RAW_SIIGO.json');if(fRaw)raw=fRaw.getLastUpdated().toISOString();}catch(e){}

@@ -145,7 +145,7 @@ function plantaFilasErp_(ordenes,fF,fH,ahora){
     var id=o.numero||o.id,fin=o.estado==='En calidad'||o.estado==='Cerrada',pz=o.pesos||{};
     var pesos=pz.min!=null||pz.optimo!=null||pz.max!=null?'PESO MÌNIMO '+(pz.min==null?'':pz.min)+' PESO ÒPTIMO '+(pz.optimo==null?'':pz.optimo)+' PESO MÀXIMO '+(pz.max==null?'':pz.max)+' ':'';
     var obs=[o.nota,o.notaCierre,o.aprobadas!=null?'Calidad: '+o.aprobadas+' aprobadas, '+o.rechazadas+' rechazadas'+(o.motivoRechazo?' ('+o.motivoRechazo+')':''):''].filter(String).join(' · ');
-    P.push([id,fecha(o.fechaProgramada||o.creadoEn),o.refNombre||o.producto,String(o.plan),o.herramienta||'',fin?'Finalizada':'Programada',
+    P.push([id,fecha(o.fechaProgramada||o.creadoEn),o.refNombre||o.producto,String(o.plan),o.herramienta||'',fin?'Finalizada':(o.estado==='En proceso'||o.estado==='Pausada'?'En Proceso':'Programada'),
       o.inicio?fH(o.inicio):'',o.fin?fH(o.fin):'',o.hechas!=null?String(o.hechas):'',obs,o.prioridad!=null?String(o.prioridad):'',o.lote||'',
       (o.operarios||[]).join(' , '),o.inicio?fF(o.fin||o.inicio):'','',pesos,o.material==='Listo'?'TRUE':'',o.refPP||'',
       o.factorGalones!=null?String(Math.round(o.plan*o.factorGalones*100)/100):'',P.length+1]);
