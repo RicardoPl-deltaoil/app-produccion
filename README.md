@@ -26,6 +26,14 @@ Empaque: Pendiente → Por aprobar → Listo (el jefe puede devolver a Pendiente
 - `portal/PlantaServidor.gs` servidor (archivo nuevo del Apps Script) + `portal/INSTALAR.md` (5 cambios chicos en archivos existentes).
 - `test/` pruebas (`npm test`) y `servidor-simulado.cjs` para probar sin Google: `node test/servidor-simulado.cjs` → http://localhost:8787, clave `Prueba123`.
 
+## Piloto 0.6.0 en dev
+
+- Bodega 21 permite filtrar por saldo positivo, buscar por varias palabras o por código y preparar una orden con **+** cuando la referencia tiene fórmula. La hora corresponde al corte de SIIGO. El catálogo de fórmulas puede traer saldos anteriores.
+- En Órdenes, toca un estado para filtrar. El reloj en proceso descuenta las pausas registradas. Durante una pausa se muestra solo su duración. En **Gestionar orden y ver detalles** están las acciones secundarias.
+- El formulario se mantiene abierto al sincronizar. El aviso de cambios pendientes desaparece al recibir la respuesta del portal. Si cierras sesión, vuelve a entrar con la misma cuenta y rol para terminar los envíos. Si cambias de dispositivo o borras datos antes de enviar, el servidor no podrá recuperar esa cola.
+- El servidor simulado escucha solo en 127.0.0.1. Sus cuentas y datos son ficticios. La APK de dev sí utiliza la API de Producción del portal y las órdenes de APP_ORDENES.
+- Probar con `node --test test/*.test.cjs`. En Android comprobar actualización sobre 0.5.0 sin desinstalar, modo avión y recuperación de pendientes. La rama de pruebas no cambia la versión mínima de main.
+
 ## Publicar versión nueva
 1. Subir `version` en `package.json` y `VERSION` en `www/config.js` (deben ser iguales; la compilación lo revisa).
 2. Subir `apk` en `version.json`: los celulares quedan bloqueados hasta actualizar, igual que despachos.

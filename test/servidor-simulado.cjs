@@ -34,7 +34,7 @@ http.createServer((q,res)=>{
   if(q.method==='POST'&&q.url==='/api'){let b='';q.on('data',c=>b+=c);q.on('end',()=>setTimeout(()=>{let out;try{out={ok:true,data:api(JSON.parse(b))}}catch(e){out={ok:false,error:e.message}}res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(out))},LAT));return}
   let f=q.url.split('?')[0];if(f==='/')f='/index.html'
   if(f==='/erp'){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(fn({rol:'admin',u:'x'},'verErp')))}
-  if(f==='/config.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end("window.CONFIG={API_URL:'/api',VERSION:'0.0.0-prueba',UPDATE_URL:''};")}
+  if(f==='/config.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end("window.CONFIG={API_URL:'/api',VERSION:'0.6.0 local',UPDATE_URL:''};")}
   const p=path.join(www,path.normalize(f).replace(/^(\.\.[\/\\])+/,''));if(!p.startsWith(www)||!fs.existsSync(p)){res.writeHead(404);return res.end()}
-  res.writeHead(200,{'Content-Type':{'.html':'text/html','.js':'text/javascript'}[path.extname(p)]||'application/octet-stream'});fs.createReadStream(p).pipe(res)
-}).listen(puerto,()=>console.log('http://localhost:'+puerto))
+  res.writeHead(200,{'Content-Type':{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.extname(p)]||'application/octet-stream'});fs.createReadStream(p).pipe(res)
+}).listen(puerto,'127.0.0.1',()=>console.log('http://localhost:'+puerto))

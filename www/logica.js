@@ -25,7 +25,7 @@ function acciones(rol,usuario,o){
   return out.slice();
 }
 function pestanas(rol){
-  if(esJefe(rol))return [['ordenes','Órdenes'],['nueva','+ Nueva orden'],['bodega','Bodega 21'],['cerradas','Cerradas']];
+  if(esJefe(rol))return [['ordenes','Órdenes'],['nueva','Nueva'],['bodega','Bodega 21'],['cerradas','Cerradas']];
   if(rol==='almacenista')return [['ordenes','Por alistar'],['enviadas','Enviadas']];
   if(rol==='envasado')return [['ordenes','Mis órdenes']];
   if(rol==='calidad')return [['ordenes','Por revisar'],['cerradas','Revisadas']];
@@ -40,13 +40,45 @@ function filtrar(rol,pestana,ordenes){
     return o.estado!=='Cerrada'&&o.estado!=='Anulada';
   });
 }
-function buscar(filas,q,max){
-  var norm=function(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();};
-  var partes=norm(q).trim().split(/\s+/).filter(String),out=[];
-  for(var i=0;i<filas.length&&out.length<(max||60);i++){var k=norm(filas[i][0]+' '+filas[i][1]);if(partes.every(function(p){return k.indexOf(p)>=0;}))out.push(filas[i]);}
-  return out;
+// El índice vive lo mismo que el catálogo, sin normalizar cada fila al escribir.
+function normalizar(s){
+  return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+}
+function indice(filas,clave){
+  const texto=filas.map(r=>normalizar(clave?clave(r):r[0]+' '+r[1]));
+  return function(q,limite=Infinity){
+    const partes=normalizar(q).split(/\s+/).filter(Boolean), out=[];
+    for(let i=0;i<filas.length&&out.length<limite;i++){
+      if(partes.every(p=>texto[i].includes(p)))out.push(filas[i]);
+    }
+    return out;
+  };
+}
+function buscar(filas,q,max){return indice(filas)(q,max||60);}
+function transcurrido(o,ahora){
+  const pausa=o.estado==='Pausada';
+  const base=Date.parse(pausa?(o.pausa||{}).inicio:o.inicio);
+  if(!Number.isFinite(base))return '';
+  const descanso=pausa?0:(o.pausas||[]).reduce((t,p)=>{
+    const duracion=Date.parse(p.fin)-Date.parse(p.inicio);
+    return t+(duracion>0?duracion:0);
+  },0);
+  const m=Math.max(0,Math.floor((ahora-base-descanso)/60000));
+  return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min';
+}
+// Consulta rápida al cambiar. En reposo o con problemas de red, espacia los intentos.
+function intervalo(sinCambios,fallos,consultando){
+  if(fallos)return Math.min(30000,2000*Math.pow(2,fallos-1));
+  if(consultando)return 12000;
+  return sinCambios<4?650:sinCambios<10?1500:3000;
+}
+function claveBandeja(s){return 'pr_out:'+JSON.stringify([s.user,s.role]);}
+function saldo(v){
+  if(v==null||String(v).trim()==='')return null;
+  const n=Number(String(v).replace(',','.'));
+  return Number.isFinite(n)?n:null;
 }
 function vnum(v){return String(v||'0').split('.').map(Number).reduce(function(a,n){return a*1000+(n||0);},0);}
-var L={ROLES:ROLES,MOTIVOS_PAUSA:MOTIVOS_PAUSA,NOMBRE_ACCION:NOMBRE_ACCION,esJefe:esJefe,acciones:acciones,pestanas:pestanas,filtrar:filtrar,buscar:buscar,vnum:vnum};
+var L={indice,normalizar,transcurrido,intervalo,claveBandeja,saldo,ROLES:ROLES,MOTIVOS_PAUSA:MOTIVOS_PAUSA,NOMBRE_ACCION:NOMBRE_ACCION,esJefe:esJefe,acciones:acciones,pestanas:pestanas,filtrar:filtrar,buscar:buscar,vnum:vnum};
 if(typeof module!=='undefined'&&module.exports)module.exports=L;else root.L=L;
 })(this);
