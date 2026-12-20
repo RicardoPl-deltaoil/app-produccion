@@ -36,13 +36,12 @@ function momentoSeguro(e){
     !e.enviando&&!e.pospuesta&&!e.instalando&&!e.intentada);
 }
 // Texto del acceso "actualización automática" junto a la versión.
-// info = {puedeInstalar, sdk, instaladora} del plugin; null si no es la app nativa.
+// info = {puedeInstalar} del plugin; null si no es la app nativa. Android decide en cada
+// equipo si pide confirmación, así que no se promete instalación sin toque.
 function textoAuto(info,pedido){
   if(!info)return null;
   if(!info.puedeInstalar)return {on:false,txt:pedido?'Falta confirmar en Ajustes · Reintentar':'Activar actualización automática'};
-  if(info.sdk<31)return {on:true,txt:'Actualizaciones habilitadas (Android pide confirmar)'};
-  if(!info.instaladora)return {on:true,txt:'Actualización automática ✓ (la próxima pide confirmar una vez)'};
-  return {on:true,txt:'Actualización automática ✓'};
+  return {on:true,txt:'Actualización habilitada · Android puede pedir confirmación'};
 }
 // Posponer ("Luego") vale 12 h para esa versión.
 var POSPONER=12*3600000;
@@ -91,11 +90,12 @@ function crear(o){
     var p=s.plan;
     if(!p||p.accion!=='auto'||s.bajando||s.listo===p.version||!navigator.onLine)return;
     clearTimeout(s.reintento);s.bajando=true;s.pct=null;pintar();
+    // Si el anuncio cambia mientras baja, al terminar sigue con la versión nueva.
     P.descargar({url:p.url,version:p.version,sha256:p.sha256}).then(function(){
-      s.bajando=false;if(s.plan!==p)return;
+      s.bajando=false;if(s.plan!==p){bajar();return;}
       s.listo=p.version;s.intentos=0;s.error='';pintar();auto();
     },function(e){
-      s.bajando=false;if(s.plan!==p)return;
+      s.bajando=false;if(s.plan!==p){bajar();return;}
       s.error=(e&&e.message)||'error';s.intentos++;pintar();
       s.reintento=setTimeout(bajar,espera(s.intentos-1));
     });

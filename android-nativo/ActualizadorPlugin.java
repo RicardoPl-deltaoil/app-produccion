@@ -36,8 +36,7 @@ import java.util.TreeSet;
  * Baja el APK oficial del Release de GitHub en segundo plano y revisa que sea el mismo
  * paquete, firmado con la misma llave que la app instalada y con versión mayor.
  * Instala con PackageInstaller: en Android 12+ pide USER_ACTION_NOT_REQUIRED (sin toque
- * cuando Android lo autoriza: la app ya es su propia instaladora y tiene el permiso de
- * esta fuente). Si Android pide confirmar (STATUS_PENDING_USER_ACTION) queda el
+ * solo si Android lo autoriza en ese equipo). Si Android pide confirmar (STATUS_PENDING_USER_ACTION) queda el
  * diálogo normal de Android. El permiso de fuente solo se pide cuando el usuario toca.
  */
 @CapacitorPlugin(name = "Actualizador")
@@ -100,21 +99,6 @@ public class ActualizadorPlugin extends Plugin {
         return c.getPackageManager().getPackageInfo(c.getPackageName(), banderas());
     }
 
-    /** Android solo actualiza sin toque si esta app instaló la versión actual. */
-    @SuppressWarnings("deprecation")
-    private boolean soyInstaladora() {
-        try {
-            Context c = getContext();
-            PackageManager pm = c.getPackageManager();
-            String quien = Build.VERSION.SDK_INT >= 30
-                ? pm.getInstallSourceInfo(c.getPackageName()).getInstallingPackageName()
-                : pm.getInstallerPackageName(c.getPackageName());
-            return c.getPackageName().equals(quien);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     private boolean puedeInstalar() {
         return Build.VERSION.SDK_INT < 26 || getContext().getPackageManager().canRequestPackageInstalls();
     }
@@ -161,7 +145,6 @@ public class ActualizadorPlugin extends Plugin {
             r.put("firma", String.join(",", firmas(pi)));
             r.put("puedeInstalar", puedeInstalar());
             r.put("sdk", Build.VERSION.SDK_INT);
-            r.put("instaladora", soyInstaladora());
             r.put("bajando", bajando);
             r.put("listo", listo);
             call.resolve(r);

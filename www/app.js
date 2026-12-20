@@ -607,14 +607,27 @@ function enviarPendientes(){
     const t=setInterval(()=>{if(!cola.length||!navigator.onLine||++n>16){clearInterval(t);res();}},500);
   });
 }
-function barraUpd(html){
-  const b=$('upd');if(!b)return;
-  if(!html){b.hidden=true;b.innerHTML='';return;}
-  b.innerHTML=html;b.hidden=false;
+// Edición en curso: crear orden, cambio de contraseña, ingreso, formulario sucio o teclado abierto.
+function editando(){
+  const a=document.activeElement;
+  return !!(st.sucia||st.clave||st.tab==='nueva'||!ses()?.token||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
 }
+let updHtml='',updPuesto=null;
+// La barra nunca tapa el modal, la creación de orden, el cambio de contraseña ni el teclado.
+// Solo toca el DOM si algo cambió (el observador no entra en bucle).
+function ajustarBarra(){
+  const b=$('upd');if(!b)return;
+  const ver=!!updHtml&&$('modal').hidden&&!editando();
+  if(updPuesto!==updHtml){b.innerHTML=updHtml;updPuesto=updHtml;}
+  if(b.hidden===ver)b.hidden=!ver;
+  if(document.body.classList.contains('con-upd')!==ver)document.body.classList.toggle('con-upd',ver);
+}
+function barraUpd(html){updHtml=html||'';ajustarBarra();}
+if(window.MutationObserver&&document.body)new MutationObserver(ajustarBarra).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+document.addEventListener('focusin',ajustarBarra);document.addEventListener('focusout',()=>setTimeout(ajustarBarra,0));
 const upd=window.Actualizador?Actualizador.crear({
   version:CONFIG.VERSION,versionJson:CONFIG.UPDATE_URL,
-  estado:()=>({formulario:!!st.sucia,modal:!$('modal').hidden,pendientes:cola.length,enviando:!!st.sync}),
+  estado:()=>({formulario:editando(),modal:!$('modal').hidden,pendientes:cola.length,enviando:!!st.sync}),
   enviar:enviarPendientes,barra:barraUpd,toast:toast
 }):null;
 function revisarVersion(){if(upd)upd.revisar(false);}

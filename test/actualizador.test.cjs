@@ -45,9 +45,8 @@ test('acceso "actualización automática" junto a la versión',()=>{
   assert.deepEqual(U.textoAuto({puedeInstalar:false,sdk:34}),{on:false,txt:'Activar actualización automática'});
   assert.equal(U.textoAuto({puedeInstalar:false,sdk:34},true).on,false);
   assert.match(U.textoAuto({puedeInstalar:false,sdk:34},true).txt,/Falta confirmar/);
-  assert.equal(U.textoAuto({puedeInstalar:true,sdk:34,instaladora:true}).txt,'Actualización automática ✓');
-  assert.match(U.textoAuto({puedeInstalar:true,sdk:34,instaladora:false}).txt,/pide confirmar una vez/);
-  assert.match(U.textoAuto({puedeInstalar:true,sdk:30}).txt,/Android pide confirmar/);
+  for(const i of [{puedeInstalar:true,sdk:34},{puedeInstalar:true,sdk:30}])
+    assert.equal(U.textoAuto(i).txt,'Actualización habilitada · Android puede pedir confirmación');
   const ahora=1e12;
   assert.equal(U.pospuesta({version:'0.6.2',hasta:ahora+1},'0.6.2',ahora),true);
   assert.equal(U.pospuesta({version:'0.6.2',hasta:ahora+1},'0.6.3',ahora),false);
@@ -132,17 +131,17 @@ test('integración en el proyecto Android generado',()=>{
 });
 
 // Simulación del control con un Capacitor falso.
-function entorno(v,{puede=true,sdk=34,instaladora=true,sesion=true}={}){
+function entorno(v,{puede=true,sdk=34,sesion=true,descargar=null}={}){
   const ev={},doc={hidden:false,addEventListener:(t,f)=>{(ev['d'+t]=ev['d'+t]||[]).push(f);},querySelectorAll:()=>marcas};
   const marcas=[{h:'',innerHTML:'',getAttribute(){return this.h;},setAttribute(_,x){this.h=x;}}];
   const llamadas=[];let barra=null;const ls={};
-  const info={puedeInstalar:puede,sdk,instaladora};
-  const P={info:async()=>({...info}),descargar:async a=>{llamadas.push(['descargar',a]);return {};},
+  const info={puedeInstalar:puede,sdk};
+  const P={info:async()=>({...info}),descargar:async a=>{llamadas.push(['descargar',a]);return descargar?descargar(a):{};},
     instalar:async a=>{llamadas.push(['instalar',a]);return sesion?{sesion:true}:{necesitaUsuario:true};},
     permiso:async()=>{llamadas.push(['permiso']);return {puedeInstalar:false,abierto:true};},
     limpiar:async()=>{llamadas.push(['limpiar']);},addListener:(t,f)=>{ev['p'+t]=f;}};
   const w={Capacitor:{isNativePlatform:()=>true,Plugins:{Actualizador:P}},addEventListener:(t,f)=>{ev['w'+t]=f;}};
-  const ctx={window:w,document:doc,navigator:{onLine:true},fetch:async()=>({json:async()=>v}),
+  const ctx={window:w,document:doc,navigator:{onLine:true},fetch:async()=>({json:async()=>ctx.v}),v,
     localStorage:{getItem:k=>ls[k]??null,setItem:(k,x)=>{ls[k]=String(x);}},
     setTimeout:()=>0,clearTimeout:()=>{},setInterval:()=>0,Date,Math,Promise,String,JSON,confirm:()=>true};
   w.window=w;vm.createContext(ctx);
@@ -154,7 +153,7 @@ function entorno(v,{puede=true,sdk=34,instaladora=true,sesion=true}={}){
   const ocultar=async(h=true)=>{doc.hidden=h;ev.dvisibilitychange.forEach(f=>f());await espera();};
   const tocar=async a=>{ev.dclick.forEach(f=>f({target:{closest:()=>({getAttribute:()=>a})},preventDefault(){}}));await espera();};
   const inst=()=>llamadas.filter(x=>x[0]==='instalar');
-  return {c,ev,doc,est,llamadas,info,marcas,ls,barra:()=>barra,espera,ocultar,tocar,inst};
+  return {c,ctx,ev,doc,est,llamadas,info,marcas,ls,barra:()=>barra,espera,ocultar,tocar,inst};
 }
 const NUEVA={apk:'0.6.2',url:LATEST,canal:'estable'};
 test('control: baja solo e instala sin toque solo oculta, sin formulario ni pendientes, una vez',async()=>{
@@ -211,9 +210,29 @@ test('control: activar desde junto a la versión solo al tocar, e indica el esta
   await e.ocultar(true);await e.ocultar(false);
   assert.match(e.marcas[0].innerHTML,/Falta confirmar/);
   e.info.puedeInstalar=true;await e.ocultar(true);await e.ocultar(false);
-  assert.match(e.marcas[0].innerHTML,/Actualización automática ✓/);
+  assert.match(e.marcas[0].innerHTML,/Actualización habilitada · Android puede pedir confirmación/);
 });
 test('control: al día limpia y no muestra barra',async()=>{
   const f=entorno({apk:'0.6.1',url:LATEST});await f.espera();
   assert.deepEqual(f.llamadas,[['limpiar']]);assert.equal(f.barra(),null);
+});
+test('control: si cambia el anuncio mientras baja, al terminar sigue con la nueva',async()=>{
+  let soltar;const lenta=new Promise(r=>{soltar=r;});
+  const e=entorno(NUEVA,{descargar:a=>a.version==='0.6.2'?lenta:{}});await e.espera();
+  e.ctx.v={apk:'0.6.3',url:LATEST,canal:'estable'};e.c.revisar(true);await e.espera();
+  assert.equal(e.llamadas.filter(x=>x[0]==='descargar').length,1,'no lanza dos descargas a la vez');
+  soltar({});await e.espera();
+  const d=e.llamadas.filter(x=>x[0]==='descargar');
+  assert.equal(d.length,2);assert.equal(d[1][1].version,'0.6.3');
+  assert.match(e.barra(),/0\.6\.3 lista/);
+});
+test('app: barra bajo el modal, se oculta al editar y no instala sola con edición',()=>{
+  const css=fs.readFileSync(R('www/planta.css'),'utf8'),a=fs.readFileSync(R('www/app.js'),'utf8');
+  const z=sel=>Number((css.match(new RegExp('\\'+sel+'\\{[^}]*z-index:(\\d+)'))||[])[1]);
+  assert.ok(z('.upd')<z('.modal'),'la barra queda bajo el modal');
+  assert.match(css,/body\.con-upd #app\{padding-bottom/);
+  const f=a.slice(a.indexOf('function editando'),a.indexOf('let updHtml'));
+  for(const t of ['st.sucia','st.clave',"st.tab==='nueva'",'ses()?.token','INPUT|TEXTAREA|SELECT'])assert.ok(f.includes(t),t);
+  assert.match(a,/const ver=!!updHtml&&\$\('modal'\)\.hidden&&!editando\(\)/);
+  assert.match(a,/estado:\(\)=>\(\{formulario:editando\(\)/);
 });
