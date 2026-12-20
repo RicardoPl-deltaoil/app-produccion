@@ -52,7 +52,10 @@ function sync(){
     var errs=get(LS.err,[]),quedan=bandeja().filter(function(op){var x=res[op.k];if(!x)return true;if(x.ok)return false;if(x.reintentar)return true;errs.push(x.error);toast('No se pudo registrar: '+x.error);return false;});
     set(LS.out,quedan);set(LS.err,errs.slice(-5));
     if(r.corte)auth(new Error(r.corte));
-    if(r.inicio)set(LS.datos,r.inicio);
+    if(r.inicio){var nuevas={};quedan.forEach(function(op){if(op.fn==='plantaCrearOrden')nuevas[op.id]=1;});
+      var ya={};(r.inicio.ordenes||[]).forEach(function(o){ya[o.id]=1;});
+      var loc=(datos().ordenes||[]).filter(function(o){return nuevas[o.id]&&!ya[o.id];});
+      r.inicio.ordenes=loc.concat(r.inicio.ordenes||[]);set(LS.datos,r.inicio);}
     st.lastNet='';
     if(quedan.length&&ops.length===15)return sync();
   }).catch(function(e){if(e.net)st.lastNet='sin conexión con el servidor';}).then(function(){st.sync=false;
@@ -192,7 +195,7 @@ function vNueva(){
   function lista(){var c=st.cat;if(!c){$('lp').innerHTML='<p class="hint">Cargando productos…</p>';return;}var f=L.buscar(c.productos,$('q').value,40);
     $('lp').innerHTML=$('q').value.trim()?'<div class="lista">'+(f.length?f.map(function(r,i){return '<button type="button" data-i="'+i+'">'+esc(r[1])+'<small>'+esc(r[0])+(r[2]!==''?' · Saldo B21 '+esc(r[2]):'')+'</small></button>';}).join(''):'<p class="hint" style="padding:10px">Sin coincidencias</p>')+'</div>':'';
     [].forEach.call($('lp').querySelectorAll('[data-i]'),function(b){b.onclick=function(){elegido=f[+b.getAttribute('data-i')];$('q').hidden=true;$('lp').innerHTML='';$('sel').innerHTML='<div class="elegido"><b>'+esc(elegido[1])+'</b><br><small>'+esc(elegido[0])+'</small><br><button type="button" class="btn" id="camb">Cambiar</button></div>';$('camb').onclick=function(){elegido=null;$('sel').innerHTML='';$('q').hidden=false;$('q').focus();};empaque();};});}
-  var te;function empaque(){clearTimeout(te);te=setTimeout(function(){var n=Number($('plan').value);if(!elegido||!(n>0)){$('emp').innerHTML='';return;}
+  var te;function empaque(){clearTimeout(te);te=setTimeout(function(){if(!$('plan'))return;var n=Number($('plan').value);if(!elegido||!(n>0)){$('emp').innerHTML='';return;}
     $('emp').innerHTML='<p class="hint">Calculando empaque…</p>';rpc('plantaEmpaqueProducto',[{codigo:elegido[0],plan:n}]).then(function(e){if($('emp'))$('emp').innerHTML='<label>Empaque que pedirá a almacén</label>'+tablaEmpaque({empaque:e},false);}).catch(function(){if($('emp'))$('emp').innerHTML='';});},500);}
   $('q').oninput=lista;$('plan').oninput=empaque;lista();activarFiltroOps($('fn'));
   if(!st.cat)rpc('plantaCatalogo',[]).then(function(c){st.cat=c;if(st.tab==='nueva'&&$('lp'))lista();}).catch(function(e){if($('lp'))$('lp').innerHTML='<p class="err">'+esc(e.net?'Sin conexión.':e.message)+'</p>';});
@@ -201,8 +204,10 @@ function vNueva(){
     var pn=function(id){var x=$(id).value;return x===''?null:Number(x);};
     var b=ev.submitter||$('fn').querySelector('button.pri');b.disabled=true;$('en').textContent='';
     var p={id:uid('O'),codigo:elegido[0],producto:elegido[1],plan:Number($('plan').value),fechaProgramada:$('fecha').value,asignados:asig,operarios:ops,herramienta:$('herr').value,prioridad:pn('prio'),lote:$('lote').value.trim(),pesos:{min:pn('pmin'),optimo:pn('popt'),max:pn('pmax')},nota:$('nota').value.trim(),k:uid('K')};
-    rpc('plantaCrearOrden',[p]).then(function(o){var d=datos();d.ordenes=[o].concat(d.ordenes||[]);set(LS.datos,d);toast('Orden '+o.numero+' creada.');st.tab='ordenes';render();sync();})
-      .catch(function(e){b.disabled=false;$('en').textContent=e.net?'Sin conexión: crea la orden cuando vuelva la señal.':e.message;});};
+    // Se ve al instante como "Por enviar" y se manda en segundo plano (también sin señal).
+    encolar('plantaCrearOrden',p);
+    var d=datos(),loc=JSON.parse(JSON.stringify(p));loc.numero='Nueva';loc.estado='Programada';loc.material='Pendiente';loc.creadoEn=new Date().toISOString();loc.empaque=[];
+    d.ordenes=[loc].concat(d.ordenes||[]);set(LS.datos,d);toast('Orden enviada.');st.tab='ordenes';render();sync();};
 }
 
 // ---------- arranque ----------

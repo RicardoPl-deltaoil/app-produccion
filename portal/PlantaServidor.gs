@@ -222,7 +222,7 @@ function plantaReferencia_(codigo){
   var c13=prodCod13_(codigo),m=prodCacheGet_('plantaRefs');
   if(!m){m={};var sh=SpreadsheetApp.openById(PROD_ERP_ID_).getSheetByName('REFERENCIAS');if(!sh)return {};
     sh.getRange(2,1,Math.max(1,sh.getLastRow()-1),4).getDisplayValues().forEach(function(r){var c=prodCod13_(r[0]);if(c&&!m[c])m[c]=[String(r[1]).trim(),String(r[2]).trim(),Number(String(r[3]).replace(',','.'))||null];});
-    prodCachePut_('plantaRefs',m,600);}
+    prodCachePut_('plantaRefs',m,21600);}
   var x=m[c13];return x?{refNombre:x[0],refPP:x[1],factorGalones:x[2]}:{};
 }
 // Modo prueba: abrir el portal con ?fuente=app (ej. la URL /dev + ?fuente=app). Solo esa vista lee las órdenes de la app;
@@ -262,13 +262,16 @@ function plantaCatalogo(){
   try{plantaInventario().filas.forEach(function(r){nombres[r[0]]=[r[1],r[2]];});}catch(e){}
   var out=[];rows.slice(1).forEach(function(r){var c=prodCod13_(r[cP]);if(c.slice(0,3)!=='003'||vistos[c])return;vistos[c]=1;var n=nombres[c]||[];out.push([c,String((dP>=0&&r[dP])||n[0]||c).trim(),n[1]==null?'':n[1]]);});
   out.sort(function(a,b){return a[1].localeCompare(b[1]);});
-  var res={productos:out,actualizado:f.getLastUpdated().toISOString()};prodCachePut_(k,res,1800);return res;
+  var res={productos:out,actualizado:f.getLastUpdated().toISOString()};prodCachePut_(k,res,1800);
+  try{plantaReferencia_('');}catch(e){} // deja REFERENCIAS en caché antes de crear la orden
+  return res;
 }
 function plantaEmpaqueProducto(p){
   plantaJefe_();p=p||{};var cod=prodCod13_(p.codigo),plan=Math.max(1,Math.floor(Number(p.plan)||1));
+  var ck='plantaEmp_'+cod+'_'+plan,c=CacheService.getScriptCache(),hit=c.get(ck);if(hit)return JSON.parse(hit);
   var comp=plantaFormula_(cod);if(!comp)return [];
   var saldos={};prodEmpaque_().filas.forEach(function(r){if(r[0]==='0001')saldos[r[1]]=(saldos[r[1]]||0)+r[3];});
-  return plantaCalcEmpaque_(comp,plan,saldos);
+  var res=plantaCalcEmpaque_(comp,plan,saldos);try{c.put(ck,JSON.stringify(res),300);}catch(e){}return res;
 }
 // Fórmula de un producto: [[código, descripción, '', unidad, cantidad]]. Se parte el CSV una vez y se guarda por producto (caché 6 h por versión del archivo).
 function plantaFormula_(cod){
@@ -288,12 +291,14 @@ function plantaCrearOrden(p){
   plantaJefe_();p=p||{};
   var env=plantaUsuariosRol_('envasado');(Array.isArray(p.asignados)?p.asignados:[]).forEach(function(u){if(env.indexOf(String(u).toLowerCase())<0)throw new Error('El usuario '+u+' no es envasador activo.');});
   plantaValidarOperarios_(p.operarios);
+  // Empaque y REFERENCIAS fuera del bloqueo (salen de caché si el jefe ya vio el formulario).
+  var empaque=[],ref={};try{empaque=plantaEmpaqueProducto({codigo:p.codigo,plan:p.plan});}catch(e){}
+  try{ref=plantaReferencia_(p.codigo);}catch(e){}
   var lock=prodLock_();
   try{
     if(plantaYaHecho_(p.k)){var ya=plantaLeer_().filter(function(o){return o.id===p.id;})[0];if(ya){delete ya._fila;return ya;}}
-    var empaque=[];try{empaque=plantaEmpaqueProducto({codigo:p.codigo,plan:p.plan});}catch(e){}
     var d=JSON.parse(JSON.stringify(p));d.id=String(p.id||Utilities.getUuid()).slice(0,40);d.numero=plantaNumero_();d.empaque=empaque;
-    try{var ref=plantaReferencia_(p.codigo);d.refNombre=ref.refNombre||'';d.refPP=ref.refPP||'';d.factorGalones=ref.factorGalones;}catch(e){}
+    d.refNombre=ref.refNombre||'';d.refPP=ref.refPP||'';d.factorGalones=ref.factorGalones;
     var r=plantaAplicar_(CURRENT_ROLE_,CURRENT_USER_,null,'crear',d,Date.now());
     plantaGuardar_(r.orden);plantaEvento_(r.orden,'crear',p.k,{plan:r.orden.plan,asignados:r.orden.asignados});
     return r.orden;
