@@ -47,11 +47,18 @@ Qué ve cada celular al activar:
 - 0.6.1 o más: al abrir, al volver a la app y al volver internet revisa `version.json`; baja el APK de `apkUrl` en
   segundo plano (reintenta con espera creciente) y la app nativa revisa paquete, firma contra la instalada, versión mayor
   y `sha256`. Muestra una barra "Versión lista · Instalar" que no bloquea; sin internet no pasa nada.
-- Instalación sin toque (Android 12+): con PackageInstaller y `USER_ACTION_NOT_REQUIRED`, solo si el usuario ya dio el
-  permiso "Instalar apps de esta fuente", no hay formulario abierto ni pendientes por enviar, y la app está en segundo
-  plano (o sin tocar 5 min). Android solo la deja sin toque si esta app fue la que instaló la versión actual; la
-  primera vez (instalada desde el navegador) Android pide confirmar y la barra queda con "Instalar". El permiso de
-  fuente solo se pide cuando el usuario toca Instalar. Siempre queda "Descargar a mano".
+- Habilitar antes de que haya otra versión: en la pantalla de ingreso y al pie de la lista de órdenes, junto a
+  "Versión 0.6.1", sale **Activar actualización automática**. Solo al tocarlo se abre el ajuste de Android
+  "Instalar apps de esta fuente". Al volver dice **Actualización automática ✓**, o **Falta confirmar en Ajustes**
+  si no se activó. Si la app se instaló desde el navegador, dice que la próxima pide confirmar una vez (después
+  Android ya la deja sin toque, porque la instaló la propia app). En Android 11 o menos: "Android pide confirmar".
+- Instalación sin toque (Android 12+): PackageInstaller con `USER_ACTION_NOT_REQUIRED`. Solo con el permiso ya dado,
+  APK validado (paquete, firma, versión mayor, sha256), sin formulario ni ventana abierta, sin pendientes por enviar,
+  sin envío en curso y con la app en segundo plano. Un intento por versión cada vez que se abre la app; si Android pide
+  confirmar (`STATUS_PENDING_USER_ACTION`) o el usuario cancela, no se repite solo: queda la barra con **Instalar**,
+  que abre el diálogo normal de Android de esa misma versión (o el instalador normal). En Android 11 o menos nunca
+  intenta sin toque. **Luego** pospone esa versión 12 h (no se instala sola en ese tiempo), salvo versión `minima`.
+  Siempre queda "Descargar a mano".
 - Lo pendiente (bandeja por enviar) vive en el almacenamiento de la app y se conserva al actualizar.
 
 Archivos nativos: `android-nativo/ActualizadorPlugin.java` se copia al proyecto que genera `npx cap add android` con

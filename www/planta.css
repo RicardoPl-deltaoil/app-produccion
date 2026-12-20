@@ -145,3 +145,5 @@ body:has(.modal:not([hidden])){overflow:hidden}
 .upd span{flex:1 1 160px}
 .upd .btn{min-height:40px;padding:8px 12px}
 .upd .lnk{font-weight:700;color:var(--ink)}
+.foot .lnk{background:none;border:0;padding:4px 2px;font:inherit;color:var(--red);text-decoration:underline;cursor:pointer}
+.foot .ok{color:#1d7a3a}

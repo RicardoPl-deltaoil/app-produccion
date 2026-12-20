@@ -32,25 +32,57 @@ test('reintentos con espera creciente y tope',()=>{
 });
 
 test('instalación sin toque solo en momento seguro',()=>{
-  const base={listo:true,permiso:true,formulario:false,modal:false,pendientes:0,enviando:false,quietoMs:1e9};
+  const base={listo:true,permiso:true,sdk:31,oculta:true,formulario:false,modal:false,pendientes:0,enviando:false,
+    pospuesta:false,instalando:false,intentada:false};
   assert.equal(U.momentoSeguro(base),true);
-  for(const [k,v] of [['listo',false],['permiso',false],['formulario',true],['modal',true],['pendientes',1],['enviando',true],['quietoMs',1000]])
+  for(const [k,v] of [['listo',false],['permiso',false],['sdk',30],['oculta',false],['formulario',true],['modal',true],
+    ['pendientes',1],['enviando',true],['pospuesta',true],['instalando',true],['intentada',true]])
     assert.equal(U.momentoSeguro({...base,[k]:v}),false,k);
 });
 
-test('version.json: compatible con 0.5.0/0.6.0 y sin anunciar lo no publicado',()=>{
-  const v=JSON.parse(fs.readFileSync(R('version.json'),'utf8'));
-  const pkg=require('../package.json').version;
-  assert.equal(v.url,LATEST,'la url exacta la exigen 0.5.0 y 0.6.0');
-  assert.equal(v.canal,'estable');
-  assert.ok(U.vnum(v.apk)<=U.vnum(pkg),'version.json no puede anunciar una versión que este código no tiene');
-  assert.ok(U.vnum(v.apk)<U.vnum(pkg)||v.sha256,'activar la versión de esta rama se hace con el flujo "Activar actualización"');
-  // La condición tal cual de 0.5.0/0.6.0:
-  const viejo=(x,ver)=>!!(x&&x.apk&&U.vnum(x.apk)>U.vnum(ver)&&x.url===LATEST);
-  assert.equal(viejo(v,'0.6.0'),false,'hoy no se anuncia nada a 0.6.0');
-  assert.equal(viejo({...v,apk:pkg},'0.6.0'),true,'al activar, 0.6.0 y 0.5.0 sí la ven');
-  assert.equal(viejo({...v,apk:pkg},'0.5.0'),true);
-  assert.equal(U.evaluar({...v,apk:pkg},{version:pkg,nativo:true,plugin:true}).accion,'nada');
+test('acceso "actualización automática" junto a la versión',()=>{
+  assert.equal(U.textoAuto(null),null);
+  assert.deepEqual(U.textoAuto({puedeInstalar:false,sdk:34}),{on:false,txt:'Activar actualización automática'});
+  assert.equal(U.textoAuto({puedeInstalar:false,sdk:34},true).on,false);
+  assert.match(U.textoAuto({puedeInstalar:false,sdk:34},true).txt,/Falta confirmar/);
+  assert.equal(U.textoAuto({puedeInstalar:true,sdk:34,instaladora:true}).txt,'Actualización automática ✓');
+  assert.match(U.textoAuto({puedeInstalar:true,sdk:34,instaladora:false}).txt,/pide confirmar una vez/);
+  assert.match(U.textoAuto({puedeInstalar:true,sdk:30}).txt,/Android pide confirmar/);
+  const ahora=1e12;
+  assert.equal(U.pospuesta({version:'0.6.2',hasta:ahora+1},'0.6.2',ahora),true);
+  assert.equal(U.pospuesta({version:'0.6.2',hasta:ahora+1},'0.6.3',ahora),false);
+  assert.equal(U.pospuesta({version:'0.6.2',hasta:ahora-1},'0.6.2',ahora),false);
+});
+
+// La condición tal cual de 0.5.0/0.6.0:
+const viejo=(x,ver)=>!!(x&&x.apk&&U.vnum(x.apk)>U.vnum(ver)&&x.url===LATEST);
+const leer=f=>JSON.parse(fs.readFileSync(R(f),'utf8'));
+function invariantes(v,pkg,nombre){
+  assert.equal(v.url,LATEST,nombre+': la url exacta la exigen 0.5.0 y 0.6.0');
+  assert.equal(v.canal,'estable',nombre);
+  assert.match(v.apk,/^\d+\.\d+\.\d+$/,nombre);
+  assert.ok(U.vnum(v.apk)<=U.vnum(pkg),nombre+': no anuncia una versión que este código no tiene');
+  if(U.vnum(v.apk)===U.vnum(pkg)){
+    // Activada: la escribió "Activar actualización" con el APK publicado.
+    assert.equal(v.apkUrl,U.apkUrl(v.apk),nombre);
+    assert.match(v.sha256,/^[0-9a-f]{64}$/,nombre);
+    assert.ok(Number.isInteger(v.versionCode)&&v.versionCode>10000,nombre);
+  }
+}
+test('version.json actual cumple las reglas (antes o después de activar)',()=>{
+  invariantes(leer('version.json'),require('../package.json').version,'version.json');
+});
+test('fixtures antes y después de activar 0.6.1',()=>{
+  const antes=leer('test/fixtures/version-antes.json'),despues=leer('test/fixtures/version-despues.json');
+  invariantes(antes,'0.6.1','antes');invariantes(despues,'0.6.1','después');
+  // Antes: nadie ve aviso. Después: 0.5.0 y 0.6.0 ven su aviso de siempre; 0.6.1 no se ofrece a sí misma.
+  assert.equal(viejo(antes,'0.6.0'),false);assert.equal(viejo(antes,'0.5.0'),false);
+  assert.equal(viejo(despues,'0.6.0'),true);assert.equal(viejo(despues,'0.5.0'),true);
+  const yo={version:'0.6.1',nativo:true,plugin:true};
+  assert.equal(U.evaluar(antes,yo).accion,'nada');assert.equal(U.evaluar(despues,yo).accion,'nada');
+  // Una 0.6.2 futura sobre el mismo formato sí se baja sola.
+  const p=U.evaluar({...despues,apk:'0.6.2',apkUrl:U.apkUrl('0.6.2')},yo);
+  assert.equal(p.accion,'auto');assert.equal(p.sha256,despues.sha256);
 });
 
 test('versiones iguales en package.json, lock y config.js',()=>{
@@ -100,45 +132,88 @@ test('integración en el proyecto Android generado',()=>{
 });
 
 // Simulación del control con un Capacitor falso.
-function entorno(v,{puede=true}={}){
-  const ev={},doc={hidden:false,addEventListener:(t,f)=>{(ev['d'+t]=ev['d'+t]||[]).push(f);}};
-  const llamadas=[];let barra=null;
-  const P={info:async()=>({puedeInstalar:puede}),descargar:async a=>{llamadas.push(['descargar',a]);return {};},
-    instalar:async a=>{llamadas.push(['instalar',a]);return {};},limpiar:async()=>{llamadas.push(['limpiar']);},
-    addListener:(t,f)=>{ev['p'+t]=f;}};
+function entorno(v,{puede=true,sdk=34,instaladora=true,sesion=true}={}){
+  const ev={},doc={hidden:false,addEventListener:(t,f)=>{(ev['d'+t]=ev['d'+t]||[]).push(f);},querySelectorAll:()=>marcas};
+  const marcas=[{h:'',innerHTML:'',getAttribute(){return this.h;},setAttribute(_,x){this.h=x;}}];
+  const llamadas=[];let barra=null;const ls={};
+  const info={puedeInstalar:puede,sdk,instaladora};
+  const P={info:async()=>({...info}),descargar:async a=>{llamadas.push(['descargar',a]);return {};},
+    instalar:async a=>{llamadas.push(['instalar',a]);return sesion?{sesion:true}:{necesitaUsuario:true};},
+    permiso:async()=>{llamadas.push(['permiso']);return {puedeInstalar:false,abierto:true};},
+    limpiar:async()=>{llamadas.push(['limpiar']);},addListener:(t,f)=>{ev['p'+t]=f;}};
   const w={Capacitor:{isNativePlatform:()=>true,Plugins:{Actualizador:P}},addEventListener:(t,f)=>{ev['w'+t]=f;}};
   const ctx={window:w,document:doc,navigator:{onLine:true},fetch:async()=>({json:async()=>v}),
-    setTimeout:()=>0,clearTimeout:()=>{},setInterval:()=>0,Date,Math,Promise,String,confirm:()=>true};
+    localStorage:{getItem:k=>ls[k]??null,setItem:(k,x)=>{ls[k]=String(x);}},
+    setTimeout:()=>0,clearTimeout:()=>{},setInterval:()=>0,Date,Math,Promise,String,JSON,confirm:()=>true};
   w.window=w;vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(R('www/actualizador.js'),'utf8').replace(/\}\)\(typeof window[^\n]*$/m,'})(window);'),ctx);
   const est={formulario:false,modal:false,pendientes:0,enviando:false};
   const c=w.Actualizador.crear({version:'0.6.1',versionJson:'https://x/version.json',estado:()=>est,
     enviar:async()=>{},barra:h=>{barra=h;},toast:()=>{}});
-  const espera=()=>new Promise(r=>setImmediate(r));
-  return {c,ev,doc,est,llamadas,barra:()=>barra,espera};
+  const espera=async(n=6)=>{for(let i=0;i<n;i++)await new Promise(r=>setImmediate(r));};
+  const ocultar=async(h=true)=>{doc.hidden=h;ev.dvisibilitychange.forEach(f=>f());await espera();};
+  const tocar=async a=>{ev.dclick.forEach(f=>f({target:{closest:()=>({getAttribute:()=>a})},preventDefault(){}}));await espera();};
+  const inst=()=>llamadas.filter(x=>x[0]==='instalar');
+  return {c,ev,doc,est,llamadas,info,marcas,ls,barra:()=>barra,espera,ocultar,tocar,inst};
 }
-test('control: baja solo, avisa, e instala sin toque solo con la app oculta y sin pendientes',async()=>{
-  const e=entorno({apk:'0.6.2',url:LATEST,canal:'estable'});
-  for(let i=0;i<6;i++)await e.espera();
+const NUEVA={apk:'0.6.2',url:LATEST,canal:'estable'};
+test('control: baja solo e instala sin toque solo oculta, sin formulario ni pendientes, una vez',async()=>{
+  const e=entorno(NUEVA);await e.espera();
   assert.equal(e.llamadas[0][0],'descargar');
   assert.equal(e.llamadas[0][1].url,U.apkUrl('0.6.2'));
   assert.match(e.barra(),/lista/);
-  e.est.pendientes=2;e.doc.hidden=true;e.ev.dvisibilitychange.forEach(f=>f());await e.espera();
-  assert.equal(e.llamadas.filter(x=>x[0]==='instalar').length,0,'con pendientes no instala');
-  e.est.pendientes=0;e.est.formulario=true;e.ev.dvisibilitychange.forEach(f=>f());await e.espera();
-  assert.equal(e.llamadas.filter(x=>x[0]==='instalar').length,0,'con formulario no instala');
-  e.est.formulario=false;e.ev.dvisibilitychange.forEach(f=>f());await e.espera();
-  const ins=e.llamadas.filter(x=>x[0]==='instalar');
-  assert.equal(ins.length,1);assert.equal(ins[0][1].modo,'auto');
-  e.ev.pinstalacion({estado:'confirmar'});
-  assert.match(e.barra(),/confirmar/);
+  assert.equal(e.inst().length,0,'visible no instala');
+  e.est.pendientes=2;await e.ocultar();
+  assert.equal(e.inst().length,0,'con pendientes no instala');
+  e.est.pendientes=0;e.est.formulario=true;await e.ocultar(false);await e.ocultar();
+  assert.equal(e.inst().length,0,'con formulario no instala');
+  e.est.formulario=false;await e.ocultar(false);await e.ocultar();
+  assert.equal(e.inst().length,1);assert.equal(e.inst()[0][1].modo,'auto');
+  await e.ocultar(false);await e.ocultar();
+  assert.equal(e.inst().length,1,'no repite mientras está en curso');
+  e.ev.pinstalacion({estado:'cancelada',version:'0.6.2'});
+  await e.ocultar(false);await e.ocultar();
+  assert.equal(e.inst().length,1,'tras cancelar no reintenta solo');
+  await e.ocultar(false);await e.tocar('instalar');
+  assert.equal(e.inst().length,2);assert.equal(e.inst()[1][1].modo,'usuario');
+  await e.tocar('instalar');
+  assert.equal(e.inst().length,2,'dos toques no abren dos instalaciones');
 });
-test('control: sin permiso de fuente no intenta sin toque; al día limpia',async()=>{
-  const e=entorno({apk:'0.6.2',url:LATEST},{puede:false});
-  for(let i=0;i<6;i++)await e.espera();
-  e.doc.hidden=true;e.ev.dvisibilitychange.forEach(f=>f());await e.espera();
-  assert.equal(e.llamadas.filter(x=>x[0]==='instalar').length,0);
-  const f=entorno({apk:'0.6.1',url:LATEST});
-  for(let i=0;i<6;i++)await f.espera();
+test('control: confirmación de otra versión se ignora; la de esta muestra Instalar',async()=>{
+  const e=entorno(NUEVA);await e.espera();await e.ocultar();
+  e.ev.pinstalacion({estado:'confirmar',version:'0.6.0'});
+  assert.doesNotMatch(e.barra(),/confirmar/);
+  e.ev.pinstalacion({estado:'confirmar',version:'0.6.2'});
+  assert.match(e.barra(),/confirmar/);
+  await e.ocultar(false);await e.ocultar();
+  assert.equal(e.inst().length,1,'con confirmación pendiente no lanza otra sesión');
+});
+test('control: Luego pospone de verdad (no instala al ocultar)',async()=>{
+  const e=entorno(NUEVA);await e.espera();
+  await e.tocar('luego');
+  assert.equal(e.barra(),null);
+  assert.match(e.ls.prod_upd_pospuesta,/0\.6\.2/);
+  await e.ocultar();await e.ocultar(false);await e.ocultar();
+  assert.equal(e.inst().length,0);
+});
+test('control: Android <12 no intenta sin toque; sin permiso tampoco',async()=>{
+  const a=entorno(NUEVA,{sdk:30});await a.espera();await a.ocultar();await a.ocultar(false);await a.ocultar();
+  assert.equal(a.inst().length,0);assert.match(a.barra(),/Instalar/);
+  const b=entorno(NUEVA,{puede:false});await b.espera();await b.ocultar();
+  assert.equal(b.inst().length,0);assert.equal(b.llamadas.filter(x=>x[0]==='permiso').length,0,'no pide permiso solo');
+});
+test('control: activar desde junto a la versión solo al tocar, e indica el estado',async()=>{
+  const e=entorno({apk:'0.6.1',url:LATEST},{puede:false});await e.espera();
+  assert.match(e.marcas[0].innerHTML,/Activar actualización automática/);
+  assert.equal(e.llamadas.filter(x=>x[0]==='permiso').length,0);
+  await e.tocar('permiso');
+  assert.equal(e.llamadas.filter(x=>x[0]==='permiso').length,1);
+  await e.ocultar(true);await e.ocultar(false);
+  assert.match(e.marcas[0].innerHTML,/Falta confirmar/);
+  e.info.puedeInstalar=true;await e.ocultar(true);await e.ocultar(false);
+  assert.match(e.marcas[0].innerHTML,/Actualización automática ✓/);
+});
+test('control: al día limpia y no muestra barra',async()=>{
+  const f=entorno({apk:'0.6.1',url:LATEST});await f.espera();
   assert.deepEqual(f.llamadas,[['limpiar']]);assert.equal(f.barra(),null);
 });

@@ -228,7 +228,7 @@ function vLogin(){
       <label for="p">Contraseña</label><div class="pw"><input type="password" id="p" autocomplete="current-password" required>
       <button id="ver" aria-label="Mostrar contraseña" type="button">${icon('ojo')}</button></div>
       <div class="err" id="e" role="alert"></div><button id="b" class="btn pri full">Ingresar</button>
-    </form></div><div class="foot">Delta Oil · Versión ${esc(CONFIG.VERSION)}</div>`;
+    </form></div><div class="foot">Delta Oil · Versión ${esc(CONFIG.VERSION)}<span data-upd-auto></span></div>`;
   $('ver').onclick=()=>{
     const p=$('p');p.type=p.type==='password'?'text':'password';
     $('ver').setAttribute('aria-label',p.type==='password'?'Mostrar contraseña':'Ocultar contraseña');
@@ -270,7 +270,7 @@ function vLista(actualizar=false){
   const porEnviar=new Map(cola.map(op=>[op.id,op.args[0].accion||'crear']));
   if(!actualizar){
     $('vista').innerHTML='<div class="row"><h1>'+esc(titulo)+'</h1><span class="status"><i class="dot"></i><span id="senial"></span></span></div><div class="strip" id="filtros"></div>'+
-      buscarCampo('Buscar orden, código o producto',st.q)+'<div id="pedidos"></div><div class="foot" id="fechaLista"></div>';
+      buscarCampo('Buscar orden, código o producto',st.q)+'<div id="pedidos"></div><div class="foot" id="fechaLista"></div><div class="foot">Versión '+esc(CONFIG.VERSION)+'<span data-upd-auto></span></div>';
   }
   const abiertos=new Set(Array.from($('pedidos').querySelectorAll('details[open]'),t=>t.dataset.id));
   function pintar(){

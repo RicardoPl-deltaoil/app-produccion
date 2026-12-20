@@ -37,8 +37,8 @@ jobs:
           ACT=$(node -p "require('./version.json').apk")
           [ "$(vnum "$V")" -gt "$(vnum "$ACT")" ] || { echo "::error::$V no es mayor que la anunciada ($ACT)"; exit 1; }
           [ -z "$MIN" ] || [ "$(vnum "$MIN")" -le "$(vnum "$V")" ] || { echo "::error::Mínima mayor que la versión"; exit 1; }
-          gh release view "v$V" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease -q 'if .isDraft or .isPrerelease then "no" else "si" end' | grep -qx si \
-            || { echo "::error::Release v$V no existe o no es estable"; exit 1; }
+          EST=$(gh release view "v$V" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease -q 'if .isDraft or .isPrerelease then "no" else "si" end' || echo no)
+          [ "$EST" = si ] || { echo "::error::Release v$V no existe o no es estable"; exit 1; }
           BASE=https://github.com/$GITHUB_REPOSITORY/releases
           curl -fsSL -o nueva.apk "$BASE/download/v$V/produccion-delta-oil.apk"
           curl -fsSL -o anterior.apk "$BASE/download/v$ACT/produccion-delta-oil.apk"
@@ -46,12 +46,12 @@ jobs:
           "$BT/apksigner" verify nueva.apk
           firma(){ "$BT/apksigner" verify --print-certs "$1" | grep -i 'SHA-256 digest' | sort; }
           [ -n "$(firma nueva.apk)" ] && [ "$(firma nueva.apk)" = "$(firma anterior.apk)" ] || { echo "::error::La firma de v$V no es la de v$ACT"; exit 1; }
-          BAD=$("$BT/aapt2" dump badging nueva.apk | head -1)
+          BAD=$("$BT/aapt2" dump badging nueva.apk | sed -n '1p')
           echo "$BAD"
           PKG=$(echo "$BAD" | sed -n "s/.*package: name='\([^']*\)'.*/\1/p")
           VN=$(echo "$BAD" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
           VC=$(echo "$BAD" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
-          VCA=$("$BT/aapt2" dump badging anterior.apk | head -1 | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
+          VCA=$("$BT/aapt2" dump badging anterior.apk | sed -n '1p' | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
           [ "$PKG" = co.deltaoil.produccion ] || { echo "::error::Paquete $PKG"; exit 1; }
           [ "$VN" = "$V" ] || { echo "::error::versionName $VN no es $V"; exit 1; }
           [ "$VC" -gt "$VCA" ] || { echo "::error::versionCode $VC no es mayor que $VCA"; exit 1; }
@@ -67,9 +67,12 @@ jobs:
             require("fs").writeFileSync("version.json",JSON.stringify(o)+"\n");'
           cat version.json
       - name: Publicar version.json en main
+        env:
+          V: ${{ inputs.version }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.json
-          git commit -m "Activar actualización ${{ inputs.version }}"
+          git commit -m "Activar actualización $(node -p "require('./version.json').apk")"
           git push origin HEAD:main

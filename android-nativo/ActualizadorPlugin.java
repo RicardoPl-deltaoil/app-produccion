@@ -100,6 +100,21 @@ public class ActualizadorPlugin extends Plugin {
         return c.getPackageManager().getPackageInfo(c.getPackageName(), banderas());
     }
 
+    /** Android solo actualiza sin toque si esta app instaló la versión actual. */
+    @SuppressWarnings("deprecation")
+    private boolean soyInstaladora() {
+        try {
+            Context c = getContext();
+            PackageManager pm = c.getPackageManager();
+            String quien = Build.VERSION.SDK_INT >= 30
+                ? pm.getInstallSourceInfo(c.getPackageName()).getInstallingPackageName()
+                : pm.getInstallerPackageName(c.getPackageName());
+            return c.getPackageName().equals(quien);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean puedeInstalar() {
         return Build.VERSION.SDK_INT < 26 || getContext().getPackageManager().canRequestPackageInstalls();
     }
@@ -145,6 +160,8 @@ public class ActualizadorPlugin extends Plugin {
             r.put("versionCode", codigo(pi));
             r.put("firma", String.join(",", firmas(pi)));
             r.put("puedeInstalar", puedeInstalar());
+            r.put("sdk", Build.VERSION.SDK_INT);
+            r.put("instaladora", soyInstaladora());
             r.put("bajando", bajando);
             r.put("listo", listo);
             call.resolve(r);
@@ -242,6 +259,9 @@ public class ActualizadorPlugin extends Plugin {
 
     static final String ACCION = "co.deltaoil.produccion.ACTUALIZADOR_RESULTADO";
     private volatile Intent confirmacion = null;
+    private volatile String confirmacionVersion = null;
+    private volatile boolean instalando = false;
+    private volatile long instalandoDesde = 0;
     private BroadcastReceiver receptor;
 
     @Override
@@ -253,11 +273,15 @@ public class ActualizadorPlugin extends Plugin {
                 int st = in.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 String msg = in.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 boolean usuario = in.getBooleanExtra("usuario", false);
+                String version = in.getStringExtra("version");
+                instalando = false;
                 JSObject r = new JSObject();
+                r.put("version", version);
                 if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     confirmacion = (Intent) in.getParcelableExtra(Intent.EXTRA_INTENT);
+                    confirmacionVersion = version;
                     r.put("estado", "confirmar");
-                    if (usuario && confirmacion != null) abrirConfirmacion();
+                    if (usuario && confirmacion != null) abrirConfirmacion(version);
                 } else if (st == PackageInstaller.STATUS_SUCCESS) {
                     r.put("estado", "instalada");
                 } else {
@@ -276,10 +300,12 @@ public class ActualizadorPlugin extends Plugin {
         try { if (receptor != null) getContext().unregisterReceiver(receptor); } catch (Exception ignored) { }
     }
 
-    private boolean abrirConfirmacion() {
+    /** Abre el diálogo que Android pidió, solo si es de esta misma versión. */
+    private boolean abrirConfirmacion(String version) {
         Intent i = confirmacion;
-        if (i == null) return false;
+        if (i == null || version == null || !version.equals(confirmacionVersion)) return false;
         confirmacion = null;
+        confirmacionVersion = null;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i);
         return true;
@@ -296,7 +322,7 @@ public class ActualizadorPlugin extends Plugin {
     }
 
     /** Sesión de PackageInstaller; en Android 12+ pide no requerir acción del usuario. */
-    private void sesion(File f, boolean usuario) throws Exception {
+    private void sesion(File f, boolean usuario, String version) throws Exception {
         Context c = getContext();
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -312,7 +338,7 @@ public class ActualizadorPlugin extends Plugin {
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 s.fsync(out);
             }
-            Intent res = new Intent(ACCION).setPackage(c.getPackageName()).putExtra("usuario", usuario);
+            Intent res = new Intent(ACCION).setPackage(c.getPackageName()).putExtra("usuario", usuario).putExtra("version", version);
             int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             PendingIntent pend = PendingIntent.getBroadcast(c, id, res, fl);
             s.commit(pend.getIntentSender());
@@ -359,14 +385,23 @@ public class ActualizadorPlugin extends Plugin {
             return;
         }
         if (!usuario && Build.VERSION.SDK_INT < 31) { r.put("necesitaUsuario", true); call.resolve(r); return; }
-        if (usuario && abrirConfirmacion()) { r.put("abierto", true); call.resolve(r); return; }
+        if (usuario && abrirConfirmacion(version)) { r.put("abierto", true); call.resolve(r); return; }
+        synchronized (this) {
+            // Una sola sesión a la vez; si Android no respondió en 2 min se permite otra.
+            if (instalando && System.currentTimeMillis() - instalandoDesde < 120000) { call.reject("Ya hay una instalación en curso"); return; }
+            instalando = true;
+            instalandoDesde = System.currentTimeMillis();
+        }
+        confirmacion = null;
+        confirmacionVersion = null;
         new Thread(() -> {
             try {
-                sesion(f, usuario);
+                sesion(f, usuario, version);
                 JSObject ok = new JSObject();
                 ok.put("sesion", true);
                 call.resolve(ok);
             } catch (Exception e) {
+                instalando = false;
                 if (!usuario) { call.reject("Sesión falló: " + e.getMessage()); return; }
                 try {
                     instaladorNormal(f);
@@ -381,11 +416,29 @@ public class ActualizadorPlugin extends Plugin {
         }, "instalador").start();
     }
 
-    /** confirmar(): abre el diálogo que Android pidió o, si no hay, el instalador normal. */
+    /** permiso(): solo cuando el usuario toca; abre el ajuste "Instalar apps de esta fuente". */
+    @PluginMethod
+    public void permiso(PluginCall call) {
+        JSObject r = new JSObject();
+        if (puedeInstalar()) { r.put("puedeInstalar", true); call.resolve(r); return; }
+        try {
+            Context c = getContext();
+            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            r.put("puedeInstalar", false);
+            r.put("abierto", true);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("No se pudo abrir el permiso: " + e.getMessage());
+        }
+    }
+
+    /** confirmar({version}): abre el diálogo que Android pidió o, si no hay, el instalador normal. */
     @PluginMethod
     public void confirmar(PluginCall call) {
         try {
-            if (!abrirConfirmacion()) instaladorNormal(archivo());
+            if (!abrirConfirmacion(call.getString("version", ""))) instaladorNormal(archivo());
             call.resolve();
         } catch (Exception e) {
             call.reject("No se pudo abrir el instalador: " + e.getMessage());
