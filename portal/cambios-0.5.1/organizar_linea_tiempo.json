@@ -1,0 +1,30 @@
+[
+ {
+  "antes": "    var plan=[];if(dia<=hy){pedirPlan(dia);var pl=S.planDia[dia];if(Array.isArray(pl))plan=pl.filter(function(r){var o=M.porId[r[0]];return (!o||fl(o))&&r[3]>r[2];});}",
+  "despues": "    var plan=[]; // El plan guardado ya no se dibuja: la franja naranja de exceso dice lo mismo (Ricardo 19 dic)."
+ },
+ {
+  "antes": "if(c.plan)l.push('<span><i class=\"lg-plan\"></i>Plan guardado del día</span><span><i style=\"background:#fff;border:1px dashed #98a2b3\"></i>Programada (estimada)</span>');",
+  "despues": "if(c.plan)l.push('<span><i style=\"background:#fff;border:1px dashed #98a2b3\"></i>Programada (estimada)</span>');"
+ },
+ {
+  "antes": "if(c.real)l.push('<span><i style=\"background:#ff9100\"></i>Exceso sobre estándar · franja superior naranja</span>');",
+  "despues": "if(c.real)l.push('<span><i style=\"background:#ff9100\"></i>Se pasó del tiempo estándar (franja naranja)</span>');"
+ },
+ {
+  "antes": "    var pl=S.planDia[diaVista()];if(c.plan&&Array.isArray(pl)&&!pl.length&&diaVista()<=hoy())l.push('<span class=\"sub\" style=\"display:inline\">Sin plan guardado para este día.</span>');\n",
+  "despues": ""
+ },
+ {
+  "antes": "          s+='<rect x=\"'+r.x+'\" y=\"'+r.y+'\" width=\"'+w+'\" height=\"'+bh+'\" rx=\"5\" fill=\"none\" stroke=\"#ff9100\" stroke-width=\"2\" pointer-events=\"none\"/>';\n",
+  "despues": ""
+ },
+ {
+  "antes": "<label><input type=\"checkbox\" data-capa=\"plan\" checked> Plan</label>",
+  "despues": "<label><input type=\"checkbox\" data-capa=\"plan\" checked> Programadas</label>"
+ },
+ {
+  "antes": "+(movida?' ⟳':'');",
+  "despues": "+'';"
+ }
+]
