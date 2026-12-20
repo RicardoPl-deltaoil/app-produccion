@@ -1,19 +1,30 @@
-# Compila la app de Android (APK) gratis en GitHub y la publica en "Releases", igual que la app de despachos.
-# main publica el Release; dev y claude/** dejan el APK como artefacto de la ejecución.
+# Compila la app de Android (APK) en GitHub. Tres trabajos separados:
+# 1. compilar: pruebas y APK SIN firma, sin secretos (todas las ramas).
+# 2. firmar: solo main y dev. No baja ni ejecuta código del repo: firma el APK compilado con
+#    los secretos ANDROID_SIGNING_STORE_B64 y ANDROID_SIGNING_PASSWORD (alias produccion) y
+#    exige la huella SHA-256 del certificado de Producción. Sin secretos falla (cerrado).
+# 3. publicar: solo main. Crea el Release vX.Y.Z si no existe; nunca reemplaza ni republica
+#    un Release ni un APK existente, y no toca version.json (no activa versiones).
 name: Produccion Android
 on:
   push:
     branches: [main, dev, 'claude/**']
     paths: ['www/**','android-nativo/**','scripts/**','package.json','package-lock.json','capacitor.config.json','test/**','portal/**','.github/workflows/android.yml']
   workflow_dispatch:
-permissions:
-  contents: write
+permissions: {}
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
+env:
+  # Huella pública del certificado de la app instalada (no es un secreto).
+  HUELLA_PRODUCCION: f596e418fd3e91d21b38386d99abaac0617b3ad7d42eb85a826379510eab4784
 jobs:
-  apk:
+  compilar:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.app.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,55 +37,107 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Pruebas y app web
+        id: app
         run: |
           npm ci --no-audit --no-fund
           npm test
           V=$(node -p "require('./package.json').version")
           grep -q "VERSION:'$V'" www/config.js || { echo "::error::VERSION en www/config.js no coincide con package.json ($V)"; exit 1; }
-          echo "V=$V" >> "$GITHUB_ENV"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
           npx cap add android
           node scripts/integrar-android.cjs android
           sed -i "s/versionCode 1$/versionCode $((10000 + GITHUB_RUN_NUMBER))/;s/versionName \"1.0\"/versionName \"$V\"/" android/app/build.gradle
-      - name: Compilar APK
+      - name: Compilar APK sin firma
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
-      - name: Firmar
-        id: k
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../produccion-sin-firma.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: produccion-sin-firma
+          path: produccion-sin-firma.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  firmar:
+    needs: compilar
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      # Sin checkout: aquí no hay código del repo, solo el APK compilado y las herramientas del SDK.
+      - uses: actions/download-artifact@v4
+        with:
+          name: produccion-sin-firma
+          path: entrada
+      - name: Firmar y comprobar huella
         env:
-          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_B64: ${{ secrets.ANDROID_SIGNING_STORE_B64 }}
+          ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          V: ${{ needs.compilar.outputs.version }}
         run: |
-          IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
-          if [ -z "$KS" ]; then
-            echo "::warning::Falta el secreto ANDROID_KEYSTORE_B64 (Settings > Secrets and variables > Actions). Queda un APK sin firma y no se publica."
-            cp "$IN" produccion-sin-firma.apk; echo "ok=no" >> "$GITHUB_OUTPUT"; exit 0
+          set -euo pipefail
+          umask 077
+          if [ -z "${STORE_B64:-}" ] || [ -z "${ANDROID_SIGNING_PASSWORD:-}" ]; then
+            echo "::error::Faltan los secretos ANDROID_SIGNING_STORE_B64 y/o ANDROID_SIGNING_PASSWORD. No se firma ni se publica."
+            exit 1
           fi
-          echo "$KS" | base64 -d > "$RUNNER_TEMP/firma.jks"
+          T=$(mktemp -d "$RUNNER_TEMP/firma.XXXXXXXX")
+          trap 'rm -rf "$T"' EXIT
+          printf '%s' "$STORE_B64" | base64 -d > "$T/almacen.jks"
+          unset STORE_B64
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/zipalign" -p -f 4 "$IN" "$RUNNER_TEMP/alineado.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/firma.jks" --ks-pass pass:deltaoil-produccion --ks-key-alias produccion --key-pass pass:deltaoil-produccion --out produccion-delta-oil.apk "$RUNNER_TEMP/alineado.apk"
-          "$BT/apksigner" verify produccion-delta-oil.apk
-          rm -f "$RUNNER_TEMP/firma.jks"
-          echo "ok=si" >> "$GITHUB_OUTPUT"
-      - name: Publicar
-        if: steps.k.outputs.ok == 'si' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="v$V"
-          NOTES="App de producción Delta Oil $V (compilación ${{ github.run_number }}). Descarga produccion-delta-oil.apk en el celular Android e instálala."
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx produccion-delta-oil.apk; then
-            # No se reemplaza un APK ya publicado: version.json puede tener su sha256 y los
-            # celulares lo rechazarían. Para cambiar la app, sube la versión.
-            echo "::warning::El Release $TAG ya tiene APK. No se reemplaza; sube la versión para publicar otro."
-          elif gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" produccion-delta-oil.apk -R "$GITHUB_REPOSITORY"
-          else
-            gh release create "$TAG" produccion-delta-oil.apk --title "Producción $TAG" --notes "$NOTES" --latest --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY"
-          fi
+          "$BT/zipalign" -p -f 4 entrada/produccion-sin-firma.apk "$T/alineado.apk"
+          # Las claves van por variable de entorno (env:), nunca en argumentos ni en el registro.
+          "$BT/apksigner" sign --ks "$T/almacen.jks" --ks-key-alias produccion \
+            --ks-pass env:ANDROID_SIGNING_PASSWORD --key-pass env:ANDROID_SIGNING_PASSWORD \
+            --out "$T/firmado.apk" "$T/alineado.apk"
+          rm -f "$T/almacen.jks"
+          unset ANDROID_SIGNING_PASSWORD
+          "$BT/apksigner" verify "$T/firmado.apk"
+          CERTS=$("$BT/apksigner" verify --print-certs "$T/firmado.apk")
+          N=$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #\([0-9]*\) certificate SHA-256 digest: .*/\1/p' | wc -l)
+          H=$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$N" -eq 1 ] || { echo "::error::Se esperaba un solo firmante y hay $N"; exit 1; }
+          [ "$H" = "$HUELLA_PRODUCCION" ] || { echo "::error::El certificado no es el de Producción (huella $H). No se entrega."; exit 1; }
+          VN=$("$BT/aapt2" dump badging "$T/firmado.apk" | sed -n '1p' | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          [ "$VN" = "$V" ] || { echo "::error::versionName $VN no es $V"; exit 1; }
+          mkdir -p salida
+          mv "$T/firmado.apk" salida/produccion-delta-oil.apk
       - uses: actions/upload-artifact@v4
         with:
           name: produccion-apk
-          path: produccion-*.apk
+          path: salida/produccion-delta-oil.apk
           if-no-files-found: error
+
+  publicar:
+    needs: [compilar, firmar]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: produccion-apk
+          path: salida
+      - name: Publicar sin reemplazar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.compilar.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v$V"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::El Release $TAG ya existe. No se reemplaza ni se republica; para publicar otra, sube la versión."
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::La etiqueta $TAG ya existe sin Release. Revísala a mano; no se publica."
+            exit 1
+          fi
+          NOTES="App de producción Delta Oil $V (compilación $GITHUB_RUN_NUMBER). Descarga produccion-delta-oil.apk en el celular Android e instálala."
+          gh release create "$TAG" salida/produccion-delta-oil.apk --title "Producción $TAG" --notes "$NOTES" --latest --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY"
