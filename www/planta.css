@@ -140,3 +140,8 @@ body:has(.modal:not([hidden])){overflow:hidden}
 @media(min-width:620px){.modal{align-items:center}.mbox{border-radius:24px}.metric{padding:12px 18px}.login{margin-top:10vh}}
 @media(max-width:359px){main{padding-inline:10px}.card{padding:12px}.kv div{padding:0 6px}.hero>svg{width:36%}.hero h1{font-size:25px}.metric{padding:9px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Barra de actualización: no bloquea, se puede seguir trabajando. */
+.upd{position:fixed;left:10px;right:10px;bottom:calc(var(--bottom) + 64px);z-index:25;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fffbe0;border:1px solid #ffe066;border-radius:14px;padding:10px 12px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.upd span{flex:1 1 160px}
+.upd .btn{min-height:40px;padding:8px 12px}
+.upd .lnk{font-weight:700;color:var(--ink)}

@@ -599,15 +599,25 @@ function relojes(){
   });
 }
 setInterval(relojes,15000);
-// Actualización obligatoria, igual que la app de despachos.
-var NATIVO=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
-function revisarVersion(){if(!NATIVO||!CONFIG.UPDATE_URL||!navigator.onLine)return;
-  fetch(CONFIG.UPDATE_URL+'?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(v){
-    if(!(v&&v.apk&&L.vnum(v.apk)>L.vnum(CONFIG.VERSION)&&v.url==='https://github.com/RicardoPl-deltaoil/app-produccion/releases/latest/download/produccion-delta-oil.apk'))return;
-    $('mbox').innerHTML='<div style="text-align:center;font-size:40px">⬇️</div><h2 id="mt">Actualiza la app para continuar</h2><p class="hint">Hay una versión nueva ('+esc(v.apk)+'). Tienes la '+esc(CONFIG.VERSION)+'. Lo pendiente no se pierde.</p><a class="btn pri full" style="display:block;text-align:center;text-decoration:none" href="'+esc(v.url)+'" target="_blank" rel="noopener">Descargar e instalar</a>';
-    $('modal').hidden=false;$('modal').onclick=null;
-  }).catch(function(){});}
-revisarVersion();setInterval(revisarVersion,1800000);
+// Actualización (0.6.1+): revisa al abrir, al volver a la app y al volver internet; baja el
+// APK oficial en segundo plano y ofrece instalar sin bloquear (ver www/actualizador.js).
+function enviarPendientes(){
+  return new Promise(res=>{
+    sync(true);let n=0;
+    const t=setInterval(()=>{if(!cola.length||!navigator.onLine||++n>16){clearInterval(t);res();}},500);
+  });
+}
+function barraUpd(html){
+  const b=$('upd');if(!b)return;
+  if(!html){b.hidden=true;b.innerHTML='';return;}
+  b.innerHTML=html;b.hidden=false;
+}
+const upd=window.Actualizador?Actualizador.crear({
+  version:CONFIG.VERSION,versionJson:CONFIG.UPDATE_URL,
+  estado:()=>({formulario:!!st.sucia,modal:!$('modal').hidden,pendientes:cola.length,enviando:!!st.sync}),
+  enviar:enviarPendientes,barra:barraUpd,toast:toast
+}):null;
+function revisarVersion(){if(upd)upd.revisar(false);}
 
 const previa=get(LS.ses,null);
 migrar(previa);iniciar(previa?.token?previa:null);

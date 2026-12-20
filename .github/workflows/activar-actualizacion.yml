@@ -1,0 +1,75 @@
+# Paso seguro DESPUÉS de publicar: anuncia en main/version.json una versión cuyo APK ya está
+# en su Release. Lo corre una persona a mano (Actions > Activar actualización > Run workflow).
+# Revisa el APK publicado (paquete, versión, firma igual a la anunciada antes) y escribe
+# apk, url (la exacta que leen 0.5.0/0.6.0), canal, apkUrl, versionCode y sha256.
+name: Activar actualización
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión ya publicada (ej. 0.6.1)'
+        required: true
+      minima:
+        description: 'Opcional: versión mínima obligatoria (vacío = ninguna)'
+        required: false
+        default: ''
+permissions:
+  contents: write
+concurrency:
+  group: activar-actualizacion
+jobs:
+  activar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Revisar APK publicado
+        env:
+          V: ${{ inputs.version }}
+          MIN: ${{ inputs.minima }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$V" | grep -Eq '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' || { echo "::error::Versión inválida"; exit 1; }
+          [ -z "$MIN" ] || echo "$MIN" | grep -Eq '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' || { echo "::error::Mínima inválida"; exit 1; }
+          vnum(){ echo "$1" | awk -F. '{printf "%d", ($1*1000+$2)*1000+$3}'; }
+          ACT=$(node -p "require('./version.json').apk")
+          [ "$(vnum "$V")" -gt "$(vnum "$ACT")" ] || { echo "::error::$V no es mayor que la anunciada ($ACT)"; exit 1; }
+          [ -z "$MIN" ] || [ "$(vnum "$MIN")" -le "$(vnum "$V")" ] || { echo "::error::Mínima mayor que la versión"; exit 1; }
+          gh release view "v$V" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease -q 'if .isDraft or .isPrerelease then "no" else "si" end' | grep -qx si \
+            || { echo "::error::Release v$V no existe o no es estable"; exit 1; }
+          BASE=https://github.com/$GITHUB_REPOSITORY/releases
+          curl -fsSL -o nueva.apk "$BASE/download/v$V/produccion-delta-oil.apk"
+          curl -fsSL -o anterior.apk "$BASE/download/v$ACT/produccion-delta-oil.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify nueva.apk
+          firma(){ "$BT/apksigner" verify --print-certs "$1" | grep -i 'SHA-256 digest' | sort; }
+          [ -n "$(firma nueva.apk)" ] && [ "$(firma nueva.apk)" = "$(firma anterior.apk)" ] || { echo "::error::La firma de v$V no es la de v$ACT"; exit 1; }
+          BAD=$("$BT/aapt2" dump badging nueva.apk | head -1)
+          echo "$BAD"
+          PKG=$(echo "$BAD" | sed -n "s/.*package: name='\([^']*\)'.*/\1/p")
+          VN=$(echo "$BAD" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          VC=$(echo "$BAD" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
+          VCA=$("$BT/aapt2" dump badging anterior.apk | head -1 | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
+          [ "$PKG" = co.deltaoil.produccion ] || { echo "::error::Paquete $PKG"; exit 1; }
+          [ "$VN" = "$V" ] || { echo "::error::versionName $VN no es $V"; exit 1; }
+          [ "$VC" -gt "$VCA" ] || { echo "::error::versionCode $VC no es mayor que $VCA"; exit 1; }
+          # latest debe apuntar a esta misma versión, porque 0.5.0/0.6.0 bajan de ahí.
+          curl -fsSL -o latest.apk "$BASE/latest/download/produccion-delta-oil.apk"
+          SHA=$(sha256sum nueva.apk | cut -d' ' -f1)
+          [ "$SHA" = "$(sha256sum latest.apk | cut -d' ' -f1)" ] || { echo "::error::releases/latest no es v$V"; exit 1; }
+          V="$V" MIN="$MIN" VC="$VC" SHA="$SHA" node -e '
+            const e=process.env,r="https://github.com/RicardoPl-deltaoil/app-produccion/releases/";
+            const o={apk:e.V,url:r+"latest/download/produccion-delta-oil.apk",canal:"estable",
+              apkUrl:r+"download/v"+e.V+"/produccion-delta-oil.apk",versionCode:Number(e.VC),sha256:e.SHA};
+            if(e.MIN)o.minima=e.MIN;
+            require("fs").writeFileSync("version.json",JSON.stringify(o)+"\n");'
+          cat version.json
+      - name: Publicar version.json en main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.json
+          git commit -m "Activar actualización ${{ inputs.version }}"
+          git push origin HEAD:main

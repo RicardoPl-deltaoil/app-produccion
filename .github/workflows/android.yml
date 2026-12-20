@@ -4,7 +4,7 @@ name: Produccion Android
 on:
   push:
     branches: [main, dev, 'claude/**']
-    paths: ['www/**','package.json','package-lock.json','capacitor.config.json','test/**','portal/**','.github/workflows/android.yml']
+    paths: ['www/**','android-nativo/**','scripts/**','package.json','package-lock.json','capacitor.config.json','test/**','portal/**','.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -33,6 +33,7 @@ jobs:
           grep -q "VERSION:'$V'" www/config.js || { echo "::error::VERSION en www/config.js no coincide con package.json ($V)"; exit 1; }
           echo "V=$V" >> "$GITHUB_ENV"
           npx cap add android
+          node scripts/integrar-android.cjs android
           sed -i "s/versionCode 1$/versionCode $((10000 + GITHUB_RUN_NUMBER))/;s/versionName \"1.0\"/versionName \"$V\"/" android/app/build.gradle
       - name: Compilar APK
         working-directory: android
@@ -63,8 +64,12 @@ jobs:
         run: |
           TAG="v$V"
           NOTES="App de producción Delta Oil $V (compilación ${{ github.run_number }}). Descarga produccion-delta-oil.apk en el celular Android e instálala."
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" produccion-delta-oil.apk --clobber -R "$GITHUB_REPOSITORY"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx produccion-delta-oil.apk; then
+            # No se reemplaza un APK ya publicado: version.json puede tener su sha256 y los
+            # celulares lo rechazarían. Para cambiar la app, sube la versión.
+            echo "::warning::El Release $TAG ya tiene APK. No se reemplaza; sube la versión para publicar otro."
+          elif gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" produccion-delta-oil.apk -R "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" produccion-delta-oil.apk --title "Producción $TAG" --notes "$NOTES" --latest --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY"
           fi
