@@ -1,6 +1,6 @@
 {
   "name": "app-produccion",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "App de producción Delta Oil (Capacitor)",
   "scripts": {
     "test": "node --test test/*.test.cjs",
