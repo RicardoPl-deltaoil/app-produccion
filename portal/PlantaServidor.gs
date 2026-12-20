@@ -30,6 +30,7 @@ var PLANTA_API_FUNCS_={plantaInicio:1,plantaInventario:1,plantaCatalogo:1,planta
 (function(){
   Object.keys(PLANTA_API_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;RPC_MODULE_[f]='produccion';});
   RPC_FUNCS_.plantaLiberadas=1; // jefe de despachos (portal)
+  RPC_FUNCS_.prodVerApp=1;RPC_MODULE_.prodVerApp='produccion';
 })();
 
 // ---------- lógica pura (sin Google): se prueba en node ----------
@@ -196,6 +197,8 @@ function plantaCon_(lista,o){var x=JSON.parse(JSON.stringify(o)),hay=false;lista
 function plantaMarcar_(){var v=Date.now().toString(36)+Math.random().toString(36).slice(2,6);CacheService.getScriptCache().put('plantaVer',v,21600);return v;}
 function plantaVer_(){return CacheService.getScriptCache().get('plantaVer')||plantaMarcar_();}
 function plantaVer(){plantaRol_();return plantaVer_();}
+// Portal en modo prueba: pregunta cada ~1 s si la app cambió (no lee hojas).
+function prodVerApp(){prodRole_();return plantaVer_();}
 // Lectura para mostrar (no para guardar): usa caché atada al sello, así nunca queda vieja.
 function plantaLeerRapido_(){
   var c=CacheService.getScriptCache(),v=plantaVer_(),hit=c.get('plantaOrd_'+v);if(hit)return JSON.parse(hit);
@@ -238,7 +241,7 @@ function plantaReferencia_(codigo){
 // sin el parámetro, el portal, el editor y los disparadores siguen leyendo ERP_PLANTA.
 function plantaComoErp_(hojas){
   var tz='America/Bogota',fF=function(v){return Utilities.formatDate(new Date(v),tz,'dd/MM/yyyy');},fH=function(v){return Utilities.formatDate(new Date(v),tz,'H:mm:ss');};
-  var f=plantaFilasErp_(plantaLeer_(),fF,fH,Date.now());Object.keys(f).forEach(function(k){hojas[k]=f[k];});return hojas;
+  var f=plantaFilasErp_(plantaLeerRapido_(),fF,fH,Date.now());Object.keys(f).forEach(function(k){hojas[k]=f[k];});return hojas;
 }
 function plantaValidarOperarios_(lista){
   if(!Array.isArray(lista)||!lista.length)return;var ok={};plantaOperarios_().forEach(function(r){ok[r[0]]=1;});

@@ -1,0 +1,6 @@
+[
+ {
+  "antes": "  window.pdTimer=setInterval(function(){if(sinSesion()){cerrarSesion();return;}",
+  "despues": "  // Modo prueba (?fuente=app): pregunta cada ~1 s si la app cambió y solo entonces recarga (meta: < 3 s).\n  if(window.PD_FUENTE==='app')(function vigilarApp(){\n    if(window.pdTeardown!==desmontar)return;var seguir=function(){setTimeout(vigilarApp,700);};\n    if(!visible()||sinSesion()||S.cargando||S.dr||S.maq||$('#pdMd').classList.contains('on')){seguir();return;}\n    api('prodVerApp',[],function(v){if(v!==S.verApp){S.verApp=v;cargar(false);}seguir();},seguir);\n  })();\n  window.pdTimer=setInterval(function(){if(sinSesion()){cerrarSesion();return;}"
+ }
+]

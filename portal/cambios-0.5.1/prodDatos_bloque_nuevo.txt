@@ -1,0 +1,33 @@
+  var K=fuente==='app'?'prodDatosApp_'+plantaVer_():'prodDatos',base=forzar?null:prodCacheGet_(K);
+  if(!base){
+    // Modo prueba: lo pesado (ERP_PLANTA y archivos de Drive) se guarda 3 min aparte; si solo cambió la app, se rehacen sus órdenes (~1 s).
+    var erp=(fuente==='app'&&!forzar)?prodCacheGet_('prodErpParaApp'):null;
+    if(!erp){
+      var ss=SpreadsheetApp.openById(PROD_ERP_ID_),hojas0={},gid={};
+    PROD_HOJAS_.forEach(function(n){
+      var sh=ss.getSheetByName(n);if(!sh){hojas0[n]=[];return;}
+      gid[n]=sh.getSheetId();
+      // Cada fila lleva al final su número de fila real en la hoja (para "Abrir en la hoja").
+      var v=sh.getDataRange().getDisplayValues().map(function(r,i){var o=r.slice();o.push(i+1);return o;});
+      if(n==='RAW_SIIGO'){
+        // Solo líneas 002 (PP) y 003 (producto terminado) para aligerar la respuesta.
+        v=v.filter(function(r,i){if(i===0)return true;var l=String(r[2]||'').slice(0,3);return String(r[0]||'').indexOf('0021')===0&&(l==='002'||l==='003');});
+      }
+      hojas0[n]=v.filter(function(r,i){return i===0||r.slice(0,-1).some(function(x){return String(x).trim()!=='';});});
+    });
+      var raw='';try{var fRaw=prodArchivo_('RAW_SIIGO.json');if(fRaw)raw=fRaw.getLastUpdated().toISOString();}catch(e){}
+      erp={hojas:hojas0,gid:gid,raw:raw};
+      try{erp.empaque=prodEmpaque_();}catch(e){erp.empaque={error:String(e.message||e),filas:[]};}
+      try{erp.maestro=prodJson_('PORTAL_PRODUCCION_MAESTROS.json');}catch(e){erp.maestro=null;}
+      if(fuente==='app')prodCachePut_('prodErpParaApp',erp,180);
+    }
+    var hojas=fuente==='app'?JSON.parse(JSON.stringify(erp.hojas)):erp.hojas;
+    if(fuente==='app')plantaComoErp_(hojas); // ?fuente=app: órdenes de la app en vez de ERP_PLANTA (no escribe en ERP_PLANTA)
+    prodRecortar_(hojas,now);
+    base={hojas:hojas,gid:erp.gid,erpId:PROD_ERP_ID_,siigoActualizado:erp.raw,leido:now.toISOString()};
+    base.empaque=erp.empaque;base.maestro=erp.maestro;
+    try{base.formulas=prodFormulas_(hojas);}catch(e){base.formulas={error:String(e.message||e)};}
+    try{base.huella=Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,JSON.stringify([hojas,base.empaque,base.maestro,base.formulas]),Utilities.Charset.UTF_8));}catch(e){base.huella=base.leido;}
+    if(fuente==='app')base.fuente='app';
+    prodCachePut_(K,base,60);
+  }
