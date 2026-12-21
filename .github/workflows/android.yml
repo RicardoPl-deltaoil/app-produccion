@@ -4,7 +4,9 @@
 #    los secretos ANDROID_SIGNING_STORE_B64 y ANDROID_SIGNING_PASSWORD (alias produccion) y
 #    exige la huella SHA-256 del certificado de Producción. Sin secretos falla (cerrado).
 # 3. publicar: solo main. Crea el Release vX.Y.Z si no existe; nunca reemplaza ni republica
-#    un Release ni un APK existente, y no toca version.json (no activa versiones).
+#    un Release ni un APK existente, y no toca version.json.
+# 4. activar: solo main. Llama a activar-actualizacion.yml, que revisa el APK publicado y lo
+#    anuncia en main/version.json (sin código del repo; reintento seguro).
 name: Produccion Android
 on:
   push:
@@ -145,3 +147,12 @@ jobs:
           fi
           NOTES="App de producción Delta Oil $V (compilación $GITHUB_RUN_NUMBER). Descarga produccion-delta-oil.apk en el celular Android e instálala."
           gh release create "$TAG" salida/produccion-delta-oil.apk --title "Producción $TAG" --notes "$NOTES" --latest --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY"
+
+  activar:
+    needs: [compilar, publicar]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/activar-actualizacion.yml
+    with:
+      version: ${{ needs.compilar.outputs.version }}

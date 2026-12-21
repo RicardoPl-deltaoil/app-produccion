@@ -42,5 +42,8 @@ test('publicar: solo main, nunca reemplaza ni activa',()=>{
 });
 test('permisos mínimos por defecto',()=>{
   assert.match(wf,/\npermissions: \{\}\n/);
-  assert.equal((wf.match(/contents: write/g)||[]).length,1);
+  // Escriben solo publicar (Release) y activar (version.json); compilar y firmar nunca.
+  assert.equal((wf.match(/contents: write/g)||[]).length,2);
+  assert.match(trabajo('publicar'),/contents: write/);
+  assert.match(trabajo('activar'),/contents: write/);
 });

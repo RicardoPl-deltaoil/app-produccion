@@ -36,11 +36,17 @@ Empaque: Pendiente → Por aprobar → Listo (el jefe puede devolver a Pendiente
 
 ## Publicar versión nueva
 1. Subir `version` en `package.json` y `VERSION` en `www/config.js` (deben ser iguales; la compilación lo revisa). **No** tocar `version.json`.
-2. Merge a `main`: GitHub Actions compila, firma y publica el Release `vX.Y.Z`. Un Release que ya tiene APK no se reemplaza.
-3. Activar (paso aparte, cuando el Release ya está): Actions > **Activar actualización** > Run workflow, versión `X.Y.Z`
-   (opcional `minima` para obligar). El flujo baja el APK publicado, revisa paquete, `versionName`, `versionCode` mayor,
-   firma igual a la versión anunciada antes y que `releases/latest` sea ese mismo APK, y solo entonces escribe
-   `main/version.json` (`apk`, `url` exacta, `canal: estable`, `apkUrl`, `versionCode`, `sha256`).
+2. Merge a `main`: GitHub Actions compila, firma y publica el Release `vX.Y.Z`. Un Release que ya existe no se reemplaza.
+3. Se activa sola: al terminar `publicar`, el trabajo `activar` llama a `activar-actualizacion.yml`, que baja el APK
+   publicado y revisa que el Release sea estable y el `latest`, un solo firmante con la huella fija de Producción,
+   paquete, `versionName`, `versionCode` mayor que el anunciado y el mismo sha256 que `releases/latest`. Solo entonces
+   escribe `main/version.json` (`apk`, `url` exacta, `canal: estable`, `apkUrl`, `versionCode`, `sha256`).
+   - Nunca retrocede. Si esa versión ya está anunciada con el mismo APK, no hace nada.
+   - Escribe con el sha del archivo que leyó: si otro cambio llegó antes, falla sin pisarlo.
+   - No baja ni ejecuta código del repo y usa build-tools 35.0.0 fijo.
+   - dev, ramas, betas (prerelease) y borradores nunca se activan.
+   - Reintento: vuelve a correr el flujo de `main`, o Actions > **Activar actualización** > Run workflow en `main`
+     con la versión (ahí también se puede poner `minima` para obligar).
 
 Qué ve cada celular al activar:
 - 0.5.0 y 0.6.0: su aviso de siempre (leen `apk` y la `url` exacta de `releases/latest`) y descargan a mano.

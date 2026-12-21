@@ -1,78 +1,125 @@
-# Paso seguro DESPUÉS de publicar: anuncia en main/version.json una versión cuyo APK ya está
-# en su Release. Lo corre una persona a mano (Actions > Activar actualización > Run workflow).
-# Revisa el APK publicado (paquete, versión, firma igual a la anunciada antes) y escribe
-# apk, url (la exacta que leen 0.5.0/0.6.0), canal, apkUrl, versionCode y sha256.
+# Anuncia en main/version.json una versión ESTABLE ya publicada. Se llama sola desde
+# android.yml después de "publicar" en main (workflow_call), o a mano (Run workflow en main)
+# para reintentar. Sin checkout ni código del repo: solo gh, curl, jq y build-tools 35.0.0.
+# Revisa: Release estable y "latest", APK con un solo firmante y la huella fija de Producción,
+# paquete, versionName, versionCode mayor que el anunciado, mismo sha256 que releases/latest.
+# Nunca retrocede; si ya está anunciada con el mismo APK no hace nada (reintento seguro).
+# Escribe version.json con la API de contenidos usando el sha del archivo leído: si otro
+# cambio llegó antes, GitHub rechaza la escritura y no se pisa nada.
 name: Activar actualización
 on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      minima:
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versión ya publicada (ej. 0.6.1)'
+        description: 'Versión estable ya publicada (ej. 0.6.2)'
         required: true
       minima:
         description: 'Opcional: versión mínima obligatoria (vacío = ninguna)'
         required: false
         default: ''
-permissions:
-  contents: write
-concurrency:
-  group: activar-actualizacion
+permissions: {}
 jobs:
   activar:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: activar-actualizacion
+      cancel-in-progress: false
+    env:
+      HUELLA_PRODUCCION: f596e418fd3e91d21b38386d99abaac0617b3ad7d42eb85a826379510eab4784
+      PAQUETE: co.deltaoil.produccion
+      APK_NOMBRE: produccion-delta-oil.apk
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Revisar APK publicado
+      - name: Revisar APK publicado y anunciar
         env:
+          GH_TOKEN: ${{ github.token }}
           V: ${{ inputs.version }}
           MIN: ${{ inputs.minima }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo "$V" | grep -Eq '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' || { echo "::error::Versión inválida"; exit 1; }
-          [ -z "$MIN" ] || echo "$MIN" | grep -Eq '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' || { echo "::error::Mínima inválida"; exit 1; }
-          vnum(){ echo "$1" | awk -F. '{printf "%d", ($1*1000+$2)*1000+$3}'; }
-          ACT=$(node -p "require('./version.json').apk")
-          [ "$(vnum "$V")" -gt "$(vnum "$ACT")" ] || { echo "::error::$V no es mayor que la anunciada ($ACT)"; exit 1; }
+          umask 077
+          T=$(mktemp -d "$RUNNER_TEMP/activar.XXXXXXXX")
+          trap 'rm -rf "$T"' EXIT
+          SEMVER='^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$'
+          [[ "$V" =~ $SEMVER ]] || { echo "::error::Versión inválida"; exit 1; }
+          [ -z "$MIN" ] || [[ "$MIN" =~ $SEMVER ]] || { echo "::error::Mínima inválida"; exit 1; }
+          vnum(){ awk -F. '{printf "%d", ($1*1000+$2)*1000+$3}' <<<"$1"; }
           [ -z "$MIN" ] || [ "$(vnum "$MIN")" -le "$(vnum "$V")" ] || { echo "::error::Mínima mayor que la versión"; exit 1; }
-          EST=$(gh release view "v$V" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease -q 'if .isDraft or .isPrerelease then "no" else "si" end' || echo no)
-          [ "$EST" = si ] || { echo "::error::Release v$V no existe o no es estable"; exit 1; }
-          BASE=https://github.com/$GITHUB_REPOSITORY/releases
-          curl -fsSL -o nueva.apk "$BASE/download/v$V/produccion-delta-oil.apk"
-          curl -fsSL -o anterior.apk "$BASE/download/v$ACT/produccion-delta-oil.apk"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify nueva.apk
-          firma(){ "$BT/apksigner" verify --print-certs "$1" | grep -i 'SHA-256 digest' | sort; }
-          [ -n "$(firma nueva.apk)" ] && [ "$(firma nueva.apk)" = "$(firma anterior.apk)" ] || { echo "::error::La firma de v$V no es la de v$ACT"; exit 1; }
-          BAD=$("$BT/aapt2" dump badging nueva.apk | sed -n '1p')
-          echo "$BAD"
-          PKG=$(echo "$BAD" | sed -n "s/.*package: name='\([^']*\)'.*/\1/p")
-          VN=$(echo "$BAD" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
-          VC=$(echo "$BAD" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
-          VCA=$("$BT/aapt2" dump badging anterior.apk | sed -n '1p' | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
-          [ "$PKG" = co.deltaoil.produccion ] || { echo "::error::Paquete $PKG"; exit 1; }
+
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          for h in apksigner aapt2; do
+            [ -x "$BT/$h" ] || { echo "::error::Falta build-tools 35.0.0 ($h) en el runner. No se activa."; exit 1; }
+          done
+
+          # version.json actual de main (y su sha para escribir sin carreras).
+          gh api "repos/$GITHUB_REPOSITORY/contents/version.json?ref=main" > "$T/actual.json"
+          SHA_ARCHIVO=$(jq -r '.sha' "$T/actual.json")
+          jq -r '.content' "$T/actual.json" | base64 -d > "$T/version.json"
+          ACT=$(jq -r '.apk' "$T/version.json")
+          [[ "$ACT" =~ $SEMVER ]] || { echo "::error::version.json actual inválido"; exit 1; }
+
+          # Solo Releases estables; además debe ser el "latest" (0.5.0/0.6.0 bajan de ahí).
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" > "$T/release.json" || { echo "::error::No existe el Release v$V"; exit 1; }
+          [ "$(jq -r '.draft' "$T/release.json")" = false ] || { echo "::error::v$V es borrador"; exit 1; }
+          [ "$(jq -r '.prerelease' "$T/release.json")" = false ] || { echo "::error::v$V es beta (prerelease)"; exit 1; }
+          [ "$(jq -r '[.assets[]|select(.name==env.APK_NOMBRE)]|length' "$T/release.json")" = 1 ] || { echo "::error::v$V no tiene un solo $APK_NOMBRE"; exit 1; }
+          LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
+          [ "$LATEST" = "v$V" ] || { echo "::error::El Release latest es $LATEST, no v$V. No se activa."; exit 1; }
+
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases"
+          baja(){ curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$2" "$1"; }
+          baja "$BASE/download/v$V/$APK_NOMBRE" "$T/nueva.apk"
+          baja "$BASE/latest/download/$APK_NOMBRE" "$T/latest.apk"
+          SHA=$(sha256sum "$T/nueva.apk" | cut -d' ' -f1)
+          [ "$SHA" = "$(sha256sum "$T/latest.apk" | cut -d' ' -f1)" ] || { echo "::error::releases/latest no da el mismo APK que v$V"; exit 1; }
+
+          "$BT/apksigner" verify "$T/nueva.apk"
+          CERTS=$("$BT/apksigner" verify --print-certs "$T/nueva.apk")
+          N=$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #\([0-9]*\) certificate SHA-256 digest: .*/\1/p' | wc -l)
+          H=$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$N" -eq 1 ] || { echo "::error::Se esperaba un solo firmante y hay $N"; exit 1; }
+          [ "$H" = "$HUELLA_PRODUCCION" ] || { echo "::error::El certificado de v$V no es el de Producción"; exit 1; }
+
+          BAD=$("$BT/aapt2" dump badging "$T/nueva.apk" | sed -n '1p')
+          PKG=$(sed -n "s/.*package: name='\([^']*\)'.*/\1/p" <<<"$BAD")
+          VN=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$BAD")
+          VC=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<<"$BAD")
+          [ "$PKG" = "$PAQUETE" ] || { echo "::error::Paquete $PKG"; exit 1; }
           [ "$VN" = "$V" ] || { echo "::error::versionName $VN no es $V"; exit 1; }
-          [ "$VC" -gt "$VCA" ] || { echo "::error::versionCode $VC no es mayor que $VCA"; exit 1; }
-          # latest debe apuntar a esta misma versión, porque 0.5.0/0.6.0 bajan de ahí.
-          curl -fsSL -o latest.apk "$BASE/latest/download/produccion-delta-oil.apk"
-          SHA=$(sha256sum nueva.apk | cut -d' ' -f1)
-          [ "$SHA" = "$(sha256sum latest.apk | cut -d' ' -f1)" ] || { echo "::error::releases/latest no es v$V"; exit 1; }
-          V="$V" MIN="$MIN" VC="$VC" SHA="$SHA" node -e '
-            const e=process.env,r="https://github.com/RicardoPl-deltaoil/app-produccion/releases/";
-            const o={apk:e.V,url:r+"latest/download/produccion-delta-oil.apk",canal:"estable",
-              apkUrl:r+"download/v"+e.V+"/produccion-delta-oil.apk",versionCode:Number(e.VC),sha256:e.SHA};
-            if(e.MIN)o.minima=e.MIN;
-            require("fs").writeFileSync("version.json",JSON.stringify(o)+"\n");'
-          cat version.json
-      - name: Publicar version.json en main
-        env:
-          V: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version.json
-          git commit -m "Activar actualización $(node -p "require('./version.json').apk")"
-          git push origin HEAD:main
+          [ -n "$VC" ] || { echo "::error::Sin versionCode"; exit 1; }
+
+          # Reintento: si ya está anunciada con este mismo APK, no hay nada que hacer.
+          if [ "$ACT" = "$V" ]; then
+            [ "$(jq -r '.sha256 // ""' "$T/version.json")" = "$SHA" ] || { echo "::error::v$V ya está anunciada con otro APK. Revísalo a mano."; exit 1; }
+            echo "::notice::v$V ya estaba anunciada con este APK. Nada que hacer."
+            exit 0
+          fi
+          # Nunca retroceder.
+          [ "$(vnum "$V")" -gt "$(vnum "$ACT")" ] || { echo "::error::$V no es mayor que la anunciada ($ACT). No se retrocede."; exit 1; }
+          # versionCode creciente frente al APK anunciado antes (y al valor guardado, si hay).
+          baja "$BASE/download/v$ACT/$APK_NOMBRE" "$T/anterior.apk"
+          VCA=$("$BT/aapt2" dump badging "$T/anterior.apk" | sed -n '1p' | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          VCG=$(jq -r '.versionCode // 0' "$T/version.json")
+          [ -n "$VCA" ] && [ "$VC" -gt "$VCA" ] && [ "$VC" -gt "$VCG" ] || { echo "::error::versionCode $VC no es mayor que el anunciado ($VCA/$VCG)"; exit 1; }
+
+          R="https://github.com/RicardoPl-deltaoil/app-produccion/releases/"
+          jq -nc --arg v "$V" --arg r "$R" --arg n "$APK_NOMBRE" --argjson vc "$VC" --arg sha "$SHA" --arg min "$MIN" \
+            '{apk:$v,url:($r+"latest/download/"+$n),canal:"estable",apkUrl:($r+"download/v"+$v+"/"+$n),versionCode:$vc,sha256:$sha}
+             + (if $min=="" then {} else {minima:$min} end)' > "$T/nuevo.json"
+          cat "$T/nuevo.json"
+          jq -n --arg m "Activar actualización $V" --arg c "$(base64 -w0 "$T/nuevo.json")" --arg sha "$SHA_ARCHIVO" \
+            '{message:$m,content:$c,sha:$sha,branch:"main"}' > "$T/put.json"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/version.json" --input "$T/put.json" > /dev/null \
+            || { echo "::error::No se pudo escribir version.json (¿cambió mientras tanto?). Reintenta."; exit 1; }
+          echo "::notice::Anunciada v$V en main/version.json"
