@@ -141,6 +141,18 @@ jobs:
             echo "::notice::El Release $TAG ya existe. No se reemplaza ni se republica; para publicar otra, sube la versión."
             exit 0
           fi
+          # Antes de crear un Release --latest: versión estable X.Y.Z y mayor que el latest y que
+          # lo anunciado en main/version.json (metadatos de GitHub, sin código del repo).
+          SEMVER='^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$'
+          [[ "$V" =~ $SEMVER ]] || { echo "::error::$V no es una versión estable X.Y.Z. No se publica."; exit 1; }
+          vnum(){ awk -F. '{printf "%d", ($1*1000+$2)*1000+$3}' <<<"$1"; }
+          LAT=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' 2>/dev/null) || LAT=v0.0.0
+          LAT=${LAT#v}
+          [[ "$LAT" =~ $SEMVER ]] || { echo "::error::latest actual ($LAT) no es X.Y.Z. Revísalo a mano."; exit 1; }
+          [ "$(vnum "$V")" -gt "$(vnum "$LAT")" ] || { echo "::error::$V no es mayor que latest ($LAT). No se publica."; exit 1; }
+          ANU=$(gh api "repos/$GITHUB_REPOSITORY/contents/version.json?ref=main" --jq '.content' | base64 -d | jq -r '.apk')
+          [[ "$ANU" =~ $SEMVER ]] || { echo "::error::version.json de main no es válido. No se publica."; exit 1; }
+          [ "$(vnum "$V")" -gt "$(vnum "$ANU")" ] || { echo "::error::$V no es mayor que la anunciada ($ANU). No se publica."; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
             echo "::error::La etiqueta $TAG ya existe sin Release. Revísala a mano; no se publica."
             exit 1

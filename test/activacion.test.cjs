@@ -31,7 +31,7 @@ test('activar: reutilizable, solo main, sin código del repo y SDK fijo',()=>{
 });
 
 test('activar: solo estable y latest, firma única fija, paquete, versión y hash',()=>{
-  for(const t of ["'.draft'","'.prerelease'",'releases/latest','"$LATEST" = "v$V"',
+  for(const t of ["'.draft'","'.prerelease'",'releases/latest','"$LATEST" = "v$V"','[ "$OK" = si ]',
     '[ "$N" -eq 1 ]','"$H" = "$HUELLA_PRODUCCION"','"$PKG" = "$PAQUETE"','"$VN" = "$V"',
     'latest/download/$APK_NOMBRE','"$SHA" = "$(sha256sum "$T/latest.apk"'])assert.ok(run.includes(t),t);
   assert.match(act,/HUELLA_PRODUCCION: f596e418fd3e91d21b38386d99abaac0617b3ad7d42eb85a826379510eab4784\n/);
@@ -65,12 +65,24 @@ test('activar: version.json compatible con 0.5.0/0.6.0 y el actualizador',()=>{
   assert.equal(U.evaluar(v,{version:'0.6.2',nativo:true,plugin:true}).accion,'auto');
 });
 
-test('publicar sigue sin reemplazar y la app trae 0.6.2 (mayor que la beta 0.6.1)',()=>{
-  const p=trabajo(and,'publicar');
-  assert.doesNotMatch(p,/--clobber|release upload|release delete|version\.json/);
-  const pkg=require('../package.json').version;
-  assert.equal(pkg,'0.6.2');
+test('la versión de la app es estable, mayor que la beta 0.6.1 y no menor que lo anunciado',()=>{
   const U=require('../www/actualizador.js');
-  assert.ok(U.vnum(pkg)>U.vnum('0.6.1'));
-  assert.equal(JSON.parse(R('version.json')).apk,'0.5.0','version.json no se toca a mano');
+  const pkg=require('../package.json').version;
+  assert.match(pkg,/^\d+\.\d+\.\d+$/,'en main solo versiones estables X.Y.Z');
+  assert.ok(U.vnum(pkg)>U.vnum('0.6.1'),'los beta 0.6.1 deben ver la siguiente');
+  assert.ok(U.vnum(JSON.parse(R('version.json')).apk)<=U.vnum(pkg));
+  assert.equal(require('../package-lock.json').version,pkg);
+});
+
+test('publicar: nunca reemplaza y no deja que una beta, inválida o más vieja sea latest',()=>{
+  const p=trabajo(and,'publicar'),r=p.slice(p.indexOf('run: |'));
+  assert.doesNotMatch(p,/--clobber|release upload|release delete|actions\/checkout|\bnode\b|\bnpm\b/);
+  const ya=r.indexOf('gh release view "$TAG"'),fmt=r.indexOf('=~ $SEMVER'),lat=r.indexOf('releases/latest'),
+    anu=r.indexOf('contents/version.json?ref=main'),crea=r.indexOf('gh release create');
+  assert.ok(ya>0&&ya<fmt,'reintento: si el Release ya existe se sale antes de todo');
+  assert.ok(r.slice(ya,fmt).includes('exit 0'));
+  assert.ok(fmt<lat&&lat<anu&&anu<crea,'formato, latest y anuncio se revisan antes de crear');
+  assert.ok(r.includes('"$(vnum "$V")" -gt "$(vnum "$LAT")"'));
+  assert.ok(r.includes('"$(vnum "$V")" -gt "$(vnum "$ANU")"'));
+  assert.match(r,/SEMVER='\^\[0-9\]\{1,3\}/);
 });

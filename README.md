@@ -36,12 +36,15 @@ Empaque: Pendiente → Por aprobar → Listo (el jefe puede devolver a Pendiente
 
 ## Publicar versión nueva
 1. Subir `version` en `package.json` y `VERSION` en `www/config.js` (deben ser iguales; la compilación lo revisa). **No** tocar `version.json`.
-2. Merge a `main`: GitHub Actions compila, firma y publica el Release `vX.Y.Z`. Un Release que ya existe no se reemplaza.
+2. Merge a `main`: GitHub Actions compila, firma y publica el Release `vX.Y.Z`. Un Release que ya existe no se reemplaza
+   (el reintento sigue a la activación). Antes de crearlo como `latest` exige `X.Y.Z` estable y mayor que el `latest`
+   actual y que lo anunciado en `main/version.json`; si no, no publica.
 3. Se activa sola: al terminar `publicar`, el trabajo `activar` llama a `activar-actualizacion.yml`, que baja el APK
    publicado y revisa que el Release sea estable y el `latest`, un solo firmante con la huella fija de Producción,
    paquete, `versionName`, `versionCode` mayor que el anunciado y el mismo sha256 que `releases/latest`. Solo entonces
    escribe `main/version.json` (`apk`, `url` exacta, `canal: estable`, `apkUrl`, `versionCode`, `sha256`).
    - Nunca retrocede. Si esa versión ya está anunciada con el mismo APK, no hace nada.
+   - Si `releases/latest` todavía da el APK anterior (caché), reintenta 10 veces cada 30 s.
    - Escribe con el sha del archivo que leyó: si otro cambio llegó antes, falla sin pisarlo.
    - No baja ni ejecuta código del repo y usa build-tools 35.0.0 fijo.
    - dev, ramas, betas (prerelease) y borradores nunca se activan.

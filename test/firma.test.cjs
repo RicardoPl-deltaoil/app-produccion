@@ -36,7 +36,7 @@ test('publicar: solo main, nunca reemplaza ni activa',()=>{
   const p=trabajo('publicar');
   assert.match(p,/if: github\.ref == 'refs\/heads\/main'\n/);
   assert.match(p,/needs: \[compilar, firmar\]/);
-  assert.doesNotMatch(p,/--clobber|release upload|release delete|secrets\.|version\.json|actions\/checkout/);
+  assert.doesNotMatch(p,/--clobber|release upload|release delete|secrets\.|-X PUT|--method PUT|actions\/checkout/,"solo lee version.json, nunca lo escribe");
   assert.ok(p.indexOf('gh release view')<p.indexOf('gh release create'));
   assert.match(p,/ya existe\. No se reemplaza/);
 });

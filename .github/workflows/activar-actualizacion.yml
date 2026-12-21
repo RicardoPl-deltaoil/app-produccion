@@ -74,15 +74,23 @@ jobs:
           [ "$(jq -r '.draft' "$T/release.json")" = false ] || { echo "::error::v$V es borrador"; exit 1; }
           [ "$(jq -r '.prerelease' "$T/release.json")" = false ] || { echo "::error::v$V es beta (prerelease)"; exit 1; }
           [ "$(jq -r '[.assets[]|select(.name==env.APK_NOMBRE)]|length' "$T/release.json")" = 1 ] || { echo "::error::v$V no tiene un solo $APK_NOMBRE"; exit 1; }
-          LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
-          [ "$LATEST" = "v$V" ] || { echo "::error::El Release latest es $LATEST, no v$V. No se activa."; exit 1; }
-
           BASE="https://github.com/$GITHUB_REPOSITORY/releases"
           baja(){ curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$2" "$1"; }
           baja "$BASE/download/v$V/$APK_NOMBRE" "$T/nueva.apk"
-          baja "$BASE/latest/download/$APK_NOMBRE" "$T/latest.apk"
           SHA=$(sha256sum "$T/nueva.apk" | cut -d' ' -f1)
-          [ "$SHA" = "$(sha256sum "$T/latest.apk" | cut -d' ' -f1)" ] || { echo "::error::releases/latest no da el mismo APK que v$V"; exit 1; }
+          # Justo después de publicar, latest puede seguir un rato en el anterior (caché): reintenta.
+          OK=no
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' 2>/dev/null) || LATEST=""
+            if [ "$LATEST" = "v$V" ]; then
+              rm -f "$T/latest.apk"
+              baja "$BASE/latest/download/$APK_NOMBRE?intento=$i" "$T/latest.apk" || true
+              if [ -s "$T/latest.apk" ] && [ "$SHA" = "$(sha256sum "$T/latest.apk" | cut -d' ' -f1)" ]; then OK=si; break; fi
+            fi
+            echo "latest aún no es v$V (intento $i); espero 30 s"
+            sleep 30
+          done
+          [ "$OK" = si ] || { echo "::error::releases/latest no da el APK de v$V (latest: ${LATEST:-?}). No se activa."; exit 1; }
 
           "$BT/apksigner" verify "$T/nueva.apk"
           CERTS=$("$BT/apksigner" verify --print-certs "$T/nueva.apk")
