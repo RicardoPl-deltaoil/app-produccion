@@ -65,4 +65,12 @@ Archivos nativos: `android-nativo/ActualizadorPlugin.java` se copia al proyecto 
 `node scripts/integrar-android.cjs android` (registra el plugin y añade `REQUEST_INSTALL_PACKAGES` y
 `UPDATE_PACKAGES_WITHOUT_USER_ACTION`). La compilación falla si no puede integrarlo.
 
-Firma: secreto `ANDROID_KEYSTORE_B64` (Settings > Secrets and variables > Actions). La llave debe ser siempre la misma.
+Firma (solo `main` y `dev`): secretos `ANDROID_SIGNING_STORE_B64` (almacén `.jks` en base64) y `ANDROID_SIGNING_PASSWORD`
+(la misma clave para almacén y llave), alias `produccion`. La llave debe ser siempre la misma.
+- `compilar` (todas las ramas) no ve secretos y deja `produccion-sin-firma.apk`.
+- `firmar` no baja ni ejecuta código del repo: firma el APK compilado en una carpeta temporal privada que se borra
+  siempre, y exige un solo firmante con la huella SHA-256 `f596e418…0eab4784` del certificado de Producción. Si falta
+  un secreto o la huella no coincide, falla y no entrega nada.
+- `publicar` (solo `main`) crea el Release `vX.Y.Z` si no existe. Nunca reemplaza ni republica un Release o APK que ya
+  existe, y no toca `version.json` (no activa versiones).
+- El secreto viejo `ANDROID_KEYSTORE_B64` ya no se usa.
