@@ -85,4 +85,7 @@ test('publicar: nunca reemplaza y no deja que una beta, inválida o más vieja s
   assert.ok(r.includes('"$(vnum "$V")" -gt "$(vnum "$LAT")"'));
   assert.ok(r.includes('"$(vnum "$V")" -gt "$(vnum "$ANU")"'));
   assert.match(r,/SEMVER='\^\[0-9\]\{1,3\}/);
+  // Si no se puede leer latest, falla cerrado (no asume 0.0.0).
+  assert.ok(r.includes(`--jq '.tag_name') || { echo "::error::No se pudo leer releases/latest. No se publica."; exit 1; }`));
+  assert.doesNotMatch(r,/v0\.0\.0|LAT=v/);
 });
