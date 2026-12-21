@@ -63,7 +63,7 @@ jobs:
   firmar:
     needs: compilar
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
     steps:
@@ -88,7 +88,11 @@ jobs:
           trap 'rm -rf "$T"' EXIT
           printf '%s' "$STORE_B64" | base64 -d > "$T/almacen.jks"
           unset STORE_B64
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # Versión fija: el formato de "verify --print-certs" de 35.0.0 es el que se valida abajo.
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          for h in zipalign apksigner aapt2; do
+            [ -x "$BT/$h" ] || { echo "::error::Falta build-tools 35.0.0 ($h) en el runner. No se firma."; exit 1; }
+          done
           "$BT/zipalign" -p -f 4 entrada/produccion-sin-firma.apk "$T/alineado.apk"
           # Las claves van por variable de entorno (env:), nunca en argumentos ni en el registro.
           "$BT/apksigner" sign --ks "$T/almacen.jks" --ks-key-alias produccion \

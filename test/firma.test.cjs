@@ -24,6 +24,13 @@ test('firmar: solo main/dev, sin código del repo, temporales restrictivos, fall
   for(const t of ['umask 077','mktemp -d',"trap 'rm -rf \"$T\"' EXIT",'set -euo pipefail','exit 1','apksigner" verify --print-certs','"$H" = "$HUELLA_PRODUCCION"','[ "$N" -eq 1 ]'])assert.ok(f.includes(t),t);
   assert.ok(f.indexOf('HUELLA_PRODUCCION')<f.indexOf('upload-artifact'),'la huella se revisa antes de entregar');
   assert.match(wf,/HUELLA_PRODUCCION: [0-9a-f]{64}\n/);
+  // build-tools fija (35.0.0) en un runner fijo; nunca la más alta instalada.
+  assert.match(f,/runs-on: ubuntu-24\.04\n/);
+  assert.ok(f.includes('BT="$ANDROID_HOME/build-tools/35.0.0"'));
+  assert.ok(f.includes('for h in zipalign apksigner aapt2; do'));
+  assert.ok(f.includes('[ -x "$BT/$h" ] ||'));
+  assert.doesNotMatch(f,/sort -V|tail -1|build-tools\/\*/);
+  assert.ok(f.indexOf('build-tools/35.0.0')<f.indexOf('zipalign" -p'),'se valida antes de usarla');
 });
 test('publicar: solo main, nunca reemplaza ni activa',()=>{
   const p=trabajo('publicar');
