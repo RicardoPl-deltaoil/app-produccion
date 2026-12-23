@@ -7,7 +7,8 @@
 // admin y control actúan como jefe de producción.
 //
 // Flujo de una orden:
-//   Programada → En proceso ⇄ Pausada → En calidad → Cerrada      (Anulada: solo si estaba Programada)
+//   Programada → En proceso ⇄ Pausada → En calidad → Por O2 → Cerrada      (Anulada: solo si estaba Programada)
+//   Por O2: calidad ya dictaminó; jefe o supervisor revisan y escriben la O2 (orden subida a SIIGO) para cerrar.
 //   Material de empaque: Pendiente → Por aprobar → Listo           (el jefe puede devolver a Pendiente)
 //   Envasado puede iniciar aunque el material no esté Listo.
 
@@ -30,6 +31,7 @@ var PLANTA_API_FUNCS_={plantaInicio:1,plantaInventario:1,plantaCatalogo:1,planta
 (function(){
   Object.keys(PLANTA_API_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;RPC_MODULE_[f]='produccion';});
   RPC_FUNCS_.plantaLiberadas=1; // jefe de despachos (portal)
+  RPC_FUNCS_.prodVerApp=1;RPC_MODULE_.prodVerApp='produccion';
 })();
 
 // ---------- lógica pura (sin Google): se prueba en node ----------
@@ -103,8 +105,13 @@ function plantaAplicar_(rol,usuario,orden,accion,d,ahora){
       a.aprobadas=cantidad(d.aprobadas,0);exigir(a.aprobadas<=a.hechas,'Las aprobadas no pueden superar lo envasado ('+a.hechas+').');
       a.rechazadas=a.hechas-a.aprobadas;a.motivoRechazo=texto(d.motivo,300,true);
       exigir(!a.rechazadas||a.motivoRechazo,'Escribe el motivo de las unidades rechazadas.');
-      a.dictamen={por:usuario,en:new Date(ahora).toISOString()};a.estado='Cerrada';a.liberadaDespachos=a.aprobadas>0;
+      a.dictamen={por:usuario,en:new Date(ahora).toISOString()};a.estado='Por O2';a.liberadaDespachos=a.aprobadas>0;
       detalle={aprobadas:a.aprobadas,rechazadas:a.rechazadas};break;
+    case 'cerrar_o2': // jefe o supervisor: revisan lo de calidad y cierran con la O2 de SIIGO
+      exigir(jefe&&a.estado==='Por O2');
+      var o2=String(d.o2==null?'':d.o2).trim();exigir(o2&&o2.length<=40,'Escribe la O2 (número de la orden en SIIGO).');
+      a.o2=texto(o2,40);a.o2Registro={por:usuario,en:iso};a.estado='Cerrada';
+      detalle={o2:a.o2};break;
     default:throw new Error('Acción desconocida.');
   }
   a.actualizadoEn=new Date(ahora).toISOString();
@@ -114,10 +121,10 @@ function plantaAplicar_(rol,usuario,orden,accion,d,ahora){
 function plantaVisible_(rol,usuario,o,ahora){
   var reciente=Date.parse(o.actualizadoEn||o.creadoEn)>(ahora||Date.now())-PLANTA_DIAS_CERRADAS_*86400000;
   var activa=!!PLANTA_ESTADOS_ACTIVOS_[o.estado];
-  if(plantaEsJefe_(rol))return activa||o.estado==='En calidad'||reciente;
-  if(rol==='envasado')return (!(o.asignados||[]).length||(o.asignados||[]).indexOf(usuario)>=0)&&(activa||(o.estado==='En calidad'&&reciente));
+  if(plantaEsJefe_(rol))return activa||o.estado==='En calidad'||o.estado==='Por O2'||reciente;
+  if(rol==='envasado')return (!(o.asignados||[]).length||(o.asignados||[]).indexOf(usuario)>=0)&&(activa||((o.estado==='En calidad'||o.estado==='Por O2')&&reciente));
   if(rol==='almacenista')return activa&&(o.material!=='Listo'||reciente);
-  if(rol==='calidad')return o.estado==='En calidad'||(o.estado==='Cerrada'&&reciente);
+  if(rol==='calidad')return o.estado==='En calidad'||((o.estado==='Por O2'||o.estado==='Cerrada')&&reciente);
   return false;
 }
 function plantaRecortar_(rol,o){
@@ -142,10 +149,10 @@ function plantaFilasErp_(ordenes,fF,fH,ahora){
   var fecha=function(v){if(!v)return '';if(/^\d{4}-\d{2}-\d{2}$/.test(v)){var m=v.split('-');return m[2]+'/'+m[1]+'/'+m[0];}return fF(v);};
   (ordenes||[]).forEach(function(o){
     if(o.estado==='Anulada')return;
-    var id=o.numero||o.id,fin=o.estado==='En calidad'||o.estado==='Cerrada',pz=o.pesos||{};
+    var id=o.numero||o.id,fin=o.estado==='En calidad'||o.estado==='Por O2'||o.estado==='Cerrada',pz=o.pesos||{};
     var pesos=pz.min!=null||pz.optimo!=null||pz.max!=null?'PESO MÌNIMO '+(pz.min==null?'':pz.min)+' PESO ÒPTIMO '+(pz.optimo==null?'':pz.optimo)+' PESO MÀXIMO '+(pz.max==null?'':pz.max)+' ':'';
-    var obs=[o.nota,o.notaCierre,o.aprobadas!=null?'Calidad: '+o.aprobadas+' aprobadas, '+o.rechazadas+' rechazadas'+(o.motivoRechazo?' ('+o.motivoRechazo+')':''):''].filter(String).join(' · ');
-    P.push([id,fecha(o.fechaProgramada||o.creadoEn),o.refNombre||o.producto,String(o.plan),o.herramienta||'',fin?'Finalizada':'Programada',
+    var obs=[o.nota,o.notaCierre,o.aprobadas!=null?'Calidad: '+o.aprobadas+' aprobadas, '+o.rechazadas+' rechazadas'+(o.motivoRechazo?' ('+o.motivoRechazo+')':''):'',o.o2?'O2: '+o.o2:''].filter(String).join(' · ');
+    P.push([id,fecha(o.fechaProgramada||o.creadoEn),o.refNombre||o.producto,String(o.plan),o.herramienta||'',fin?'Finalizada':(o.estado==='En proceso'||o.estado==='Pausada'?'En Proceso':'Programada'),
       o.inicio?fH(o.inicio):'',o.fin?fH(o.fin):'',o.hechas!=null?String(o.hechas):'',obs,o.prioridad!=null?String(o.prioridad):'',o.lote||'',
       (o.operarios||[]).join(' , '),o.inicio?fF(o.fin||o.inicio):'','',pesos,o.material==='Listo'?'TRUE':'',o.refPP||'',
       o.factorGalones!=null?String(Math.round(o.plan*o.factorGalones*100)/100):'',P.length+1]);
@@ -196,6 +203,8 @@ function plantaCon_(lista,o){var x=JSON.parse(JSON.stringify(o)),hay=false;lista
 function plantaMarcar_(){var v=Date.now().toString(36)+Math.random().toString(36).slice(2,6);CacheService.getScriptCache().put('plantaVer',v,21600);return v;}
 function plantaVer_(){return CacheService.getScriptCache().get('plantaVer')||plantaMarcar_();}
 function plantaVer(){plantaRol_();return plantaVer_();}
+// Portal en modo prueba: pregunta cada ~1 s si la app cambió (no lee hojas).
+function prodVerApp(){prodRole_();return plantaVer_();}
 // Lectura para mostrar (no para guardar): usa caché atada al sello, así nunca queda vieja.
 function plantaLeerRapido_(){
   var c=CacheService.getScriptCache(),v=plantaVer_(),hit=c.get('plantaOrd_'+v);if(hit)return JSON.parse(hit);
@@ -238,7 +247,7 @@ function plantaReferencia_(codigo){
 // sin el parámetro, el portal, el editor y los disparadores siguen leyendo ERP_PLANTA.
 function plantaComoErp_(hojas){
   var tz='America/Bogota',fF=function(v){return Utilities.formatDate(new Date(v),tz,'dd/MM/yyyy');},fH=function(v){return Utilities.formatDate(new Date(v),tz,'H:mm:ss');};
-  var f=plantaFilasErp_(plantaLeer_(),fF,fH,Date.now());Object.keys(f).forEach(function(k){hojas[k]=f[k];});return hojas;
+  var f=plantaFilasErp_(plantaLeerRapido_(),fF,fH,Date.now());Object.keys(f).forEach(function(k){hojas[k]=f[k];});return hojas;
 }
 function plantaValidarOperarios_(lista){
   if(!Array.isArray(lista)||!lista.length)return;var ok={};plantaOperarios_().forEach(function(r){ok[r[0]]=1;});
@@ -402,7 +411,9 @@ function adminProbarAppPlanta(){
     o=a('prueba.envasado','pausar',{motivo:'Prueba pausa'});ok(o.estado==='Pausada','envasado reporta pausa');
     o=a('prueba.envasado','reanudar');ok(o.estado==='En proceso','envasado reanuda');
     o=a('prueba.envasado','cerrar',{hechas:10});ok(o.estado==='En calidad','envasado cierra y manda a calidad');
-    o=a('prueba.calidad','dictamen',{aprobadas:8,motivo:'Prueba parcial'});ok(o.estado==='Cerrada'&&o.aprobadas===8&&o.rechazadas===2,'calidad aprueba 8 de 10');
+    o=a('prueba.calidad','dictamen',{aprobadas:8,motivo:'Prueba parcial'});ok(o.estado==='Por O2'&&o.aprobadas===8&&o.rechazadas===2,'calidad aprueba 8 de 10 y queda por O2');
+    var sinO2=false;try{a('prueba.jefe','cerrar_o2',{o2:''});}catch(e){sinO2=/O2/.test(e.message);}ok(sinO2,'sin O2 no cierra');
+    o=a('prueba.supervisor','cerrar_o2',{o2:'PRUEBA-123'});ok(o.estado==='Cerrada'&&o.o2==='PRUEBA-123','supervisor cierra con la O2');
     ok(post({a:'lote',token:tok['prueba.calidad'],ops:[]}).inicio.rol==='calidad','lote responde');
     var erp=plantaComoErp_({}),fila=erp.PROGRAMACION.filter(function(r){return String(r[0]).indexOf('OE-')===0&&r[2]&&String(r[9]).indexOf('8 aprobadas')>=0;}).pop();
     ok(!!fila&&fila[5]==='Finalizada'&&fila[8]==='10','vista ERP: PROGRAMACION '+(erp.PROGRAMACION.length-1)+', PARADAS '+(erp.PARADAS.length-1)+', REGISTRO_OPERARIOS '+(erp.REGISTRO_OPERARIOS.length-1));
