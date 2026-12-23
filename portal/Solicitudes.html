@@ -1,0 +1,122 @@
+<style>
+.so{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.so>section{min-width:0}
+.so h2{margin:0 0 10px;font-size:18px}
+.so form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;align-items:end}
+.so label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#667085}
+.so input,.so select,.so textarea{font:inherit;font-weight:400;color:#17202a;border:1px solid #d0d5dd;border-radius:10px;padding:9px 10px;background:#fff;min-width:0;width:100%;box-sizing:border-box}
+.so .ancho{grid-column:1/-1}
+.so .btn{font:700 13px "Segoe UI",sans-serif;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:#e30613;color:#fff}
+.so .btn.g{background:#eef0f4;color:#17202a}
+.so .btn:disabled{opacity:.5;cursor:wait}
+.so .err{color:#b42318;font-weight:700;font-size:13px;min-height:1em}
+.so table{width:100%;border-collapse:collapse;font-size:13px}
+.so th{background:#fff5a8;text-align:left;padding:8px;font-size:12px}
+.so td{padding:8px;border-bottom:1px solid #ececec;vertical-align:top}
+.so small{color:#667085}
+.so .est{font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap;font-size:12px}
+.so .Pendiente{background:#fff5a8;color:#5f3d00}.so .Programada{background:#dcfae6;color:#05603a}.so .Rechazada{background:#fee4e2;color:#912018}.so .Anulada{background:#eef0f4;color:#475467}
+.so .acc{display:flex;gap:6px;flex-wrap:wrap}
+.so .det{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:#f9fafb;padding:12px;border-radius:12px}
+.so .det label{min-width:140px}.so .det label.largo{flex:1 1 260px}
+.so .tw{overflow-x:auto}
+</style>
+<div class="so">
+  <section class="panel" id="soNueva" hidden>
+    <h2>Nueva solicitud de pedido</h2>
+    <form id="soForm" novalidate>
+      <label class="ancho">Producto<input id="soProd" list="soLista" autocomplete="off" placeholder="Escribe parte del nombre o el código"><datalist id="soLista"></datalist></label>
+      <label>Cantidad (unidades)<input id="soCant" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>Fecha requerida<input id="soFecha" type="date"></label>
+      <label>Cliente o número de pedido<input id="soCli" maxlength="120"></label>
+      <label class="ancho">Nota (opcional)<input id="soNota" maxlength="300"></label>
+      <div><button class="btn" id="soEnviar" type="submit">Enviar solicitud</button></div>
+      <div class="err ancho" id="soErr" role="alert"></div>
+    </form>
+  </section>
+  <section class="panel">
+    <h2 id="soTit">Solicitudes</h2>
+    <div class="err" id="soErr2" role="alert"></div>
+    <div class="tw" id="soTabla">Cargando…</div>
+  </section>
+</div>
+<script>
+(function(){
+  var D=null,abierta=null,ocupado=false,idNueva=nuevoId();
+  function $(id){return document.getElementById(id);}
+  function nuevoId(){return 'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+  function h(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function fecha(v){var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:'';}
+  function llamar(fn,arg,ok,mal){
+    var r=window.apiRun().withSuccessHandler(ok).withFailureHandler(function(e){mal(String(e&&e.message||e).replace(/^(Error: )+/,''));});
+    if(arg===undefined)r[fn]();else r[fn](arg);
+  }
+  function opcion(r){return r[1]+' · '+r[0];}
+  function cargar(){
+    if(!$('soTabla'))return;
+    llamar('solInicio',undefined,function(r){
+      var primera=!D||!D.productos;D=r;$('soErr2').textContent='';
+      $('soNueva').hidden=!D.pide;
+      if(D.pide&&primera){$('soLista').innerHTML=D.productos.map(function(p){return '<option value="'+h(opcion(p))+'">';}).join('');}
+      $('soFecha').min=D.hoy;
+      if(!abierta&&!ocupado)pintar(); // no borrar lo que el jefe está escribiendo
+    },function(m){$('soErr2').textContent='No se pudo cargar: '+m;});
+  }
+  function pintar(){
+    var L=D.solicitudes,pend=L.filter(function(s){return s.estado==='Pendiente';}).length;
+    $('soTit').textContent='Solicitudes'+(pend?' · '+pend+' pendiente'+(pend>1?'s':''):'');
+    if(!L.length){$('soTabla').innerHTML='<p><small>Todavía no hay solicitudes.</small></p>';return;}
+    // Pendientes primero; dentro de cada grupo, las más recientes arriba.
+    L=L.slice().sort(function(a,b){return (a.estado==='Pendiente'?0:1)-(b.estado==='Pendiente'?0:1);});
+    var t='<table><tr><th>Solicitud</th><th>Producto</th><th>Cantidad</th><th>Para</th><th>Cliente / pedido</th><th>Estado</th><th></th></tr>';
+    L.forEach(function(s){
+      var info=s.estado==='Programada'?'Para el '+fecha(s.fechaProgramada)+(s.prioridad!==''?' · prioridad '+h(s.prioridad):''):s.estado==='Rechazada'?h(s.motivo):'';
+      var acc='';
+      if(s.estado==='Pendiente'){
+        if(D.decide)acc+='<button type="button" class="btn" data-a="programar" data-id="'+h(s.id)+'">Programar</button><button type="button" class="btn g" data-a="rechazar" data-id="'+h(s.id)+'">Rechazar</button>';
+        if(D.pide&&s.creadoPor===D.usuario)acc+='<button type="button" class="btn g" data-a="anular" data-id="'+h(s.id)+'">Anular</button>';
+      }
+      t+='<tr><td><b>'+h(s.numero)+'</b><br><small>'+fecha(s.creadoEn)+' · '+h(s.creadoPor)+'</small></td><td>'+h(s.producto)+(s.nota?'<br><small>'+h(s.nota)+'</small>':'')+'</td><td>'+h(s.cantidad)+'</td><td>'+fecha(s.fechaRequerida)+'</td><td>'+h(s.cliente)+'</td><td><span class="est '+h(s.estado)+'">'+h(s.estado)+'</span>'+(info?'<br><small>'+info+'</small>':'')+'</td><td><div class="acc">'+acc+'</div></td></tr>';
+      if(abierta&&abierta.id===s.id)t+='<tr><td colspan="7">'+formulario(s)+'</td></tr>';
+    });
+    $('soTabla').innerHTML=t+'</table>';
+  }
+  function formulario(s){
+    var a=abierta.accion,t='<div class="det">';
+    if(a==='programar'){
+      t+='<label>Fecha de producción<input type="date" id="soPF" min="'+D.hoy+'" value="'+(s.fechaRequerida>=D.hoy?h(s.fechaRequerida):D.hoy)+'"></label>'
+        +'<label>Herramienta<select id="soPH"><option value="">Sin definir</option>'+D.herramientas.map(function(x){return '<option>'+h(x)+'</option>';}).join('')+'</select></label>'
+        +'<label>Prioridad<input type="number" id="soPP" min="1" max="99" step="1"></label>'
+        +'<button type="button" class="btn" data-ok="1">Confirmar programación</button>';
+    }else if(a==='rechazar'){
+      t+='<label class="largo">Motivo del rechazo<input id="soPM" maxlength="300"></label><button type="button" class="btn" data-ok="1">Confirmar rechazo</button>';
+    }else t+='<span>¿Anular '+h(s.numero)+'?</span><button type="button" class="btn" data-ok="1">Sí, anular</button>';
+    return t+'<button type="button" class="btn g" data-cerrar="1">Cancelar</button><div class="err" id="soPE" role="alert"></div></div>';
+  }
+  $('soTabla').addEventListener('click',function(ev){
+    var b=ev.target.closest('button');if(!b||ocupado)return;
+    if(b.hasAttribute('data-cerrar')){abierta=null;pintar();return;}
+    if(b.hasAttribute('data-a')){abierta={id:b.getAttribute('data-id'),accion:b.getAttribute('data-a')};pintar();return;}
+    if(!b.hasAttribute('data-ok'))return;
+    var a=abierta.accion,p={id:abierta.id};
+    if(a==='programar'){p.fechaProgramada=$('soPF').value;p.herramienta=$('soPH').value;p.prioridad=$('soPP').value;}
+    if(a==='rechazar')p.motivo=$('soPM').value;
+    ocupado=true;b.disabled=true;b.textContent='Guardando…';
+    llamar({programar:'solProgramar',rechazar:'solRechazar',anular:'solAnular'}[a],p,function(){ocupado=false;abierta=null;cargar();},
+      function(m){ocupado=false;b.disabled=false;b.textContent='Reintentar';$('soPE').textContent=m;});
+  });
+  $('soForm').addEventListener('submit',function(ev){
+    ev.preventDefault();if(!D||ocupado)return;
+    var txt=$('soProd').value.trim().toLowerCase(),ref=D.productos.filter(function(p){return opcion(p).toLowerCase()===txt||p[0]===txt||p[1].toLowerCase()===txt;})[0];
+    var falta=!ref?'Elige un producto de la lista.':!(Number($('soCant').value)>=1&&Number($('soCant').value)%1===0)?'Escribe la cantidad en unidades enteras.':!$('soFecha').value?'Escribe la fecha requerida.':!$('soCli').value.trim()?'Escribe el cliente o el número de pedido.':'';
+    $('soErr').textContent=falta;if(falta)return;
+    ocupado=true;var b=$('soEnviar');b.disabled=true;b.textContent='Enviando…';
+    var listo=function(){ocupado=false;b.disabled=false;b.textContent='Enviar solicitud';};
+    llamar('solCrear',{id:idNueva,codigo:ref[0],cantidad:Number($('soCant').value),fechaRequerida:$('soFecha').value,cliente:$('soCli').value,nota:$('soNota').value},
+      function(){listo();idNueva=nuevoId();$('soForm').reset();cargar();},function(m){listo();$('soErr').textContent=m;});
+  });
+  if(window.soTimer)clearInterval(window.soTimer);
+  window.soTimer=setInterval(function(){if(document.body.getAttribute('data-mod')==='solicitudes'&&!document.hidden&&window.poInfo)cargar();},30000);
+  window.soCargar=cargar;cargar();
+})();
+</script>
