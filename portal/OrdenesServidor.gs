@@ -1,23 +1,32 @@
-// ===== Órdenes de envasado activas (portal web) =====
-// Muestra en qué etapa va cada orden de la app y permite cerrar con la O2 las que calidad ya liberó.
-// Lee y escribe las mismas órdenes de la app (APP_ORDENES), con la lógica de PlantaServidor.
-// Va al FINAL de la lista de archivos del proyecto (después de Código y PlantaServidor).
+// ===== Pedidos y órdenes (dentro de Producción, portal web) =====
+// En qué etapa va cada orden y cada pedido de facturación, y cierre con la O2 de las que calidad ya liberó.
+// Las órdenes salen de dos sitios:
+//   - App de producción (APP_ORDENES): Almacén, Envasado, Calidad, Liberada y Cerrada con O2 (lógica de PlantaServidor).
+//   - ERP_PLANTA › PROGRAMACION (solo lectura): Almacén, Envasado y Terminada. No registra calidad ni O2.
+// Va al FINAL de la lista de archivos del proyecto (después de Código, PlantaServidor y SolicitudesServidor).
 
-var ORD_VEN_={admin:1,control:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1};
-var ORD_CIERRAN_={admin:1,control:1,despachos:1,jefe_produccion:1,supervisor:1}; // gerencia solo consulta
+var ORD_VEN_={admin:1,control:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1,aux_facturacion:1};
+var ORD_TODAS_={admin:1,control:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1}; // el auxiliar solo ve sus pedidos
+var ORD_CIERRAN_={admin:1,control:1,despachos:1,jefe_produccion:1,supervisor:1};
 var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1};
 var ORD_DIAS_CERRADAS_=7;
+var ORD_ERP_DIAS_=7;     // órdenes de ERP_PLANTA "Programada" más viejas que esto no se listan
+var ORD_ERP_GUARDA_=60;  // días de órdenes terminadas que se leen, para el estado de los pedidos
 (function(){
   if(typeof RPC_FUNCS_==='undefined')return;
-  Object.keys(ORD_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;RPC_MODULE_[f]='ordenes';});
+  Object.keys(ORD_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;}); // sin módulo: el permiso lo revisa ordRol_
 })();
 
 // ---------- lógica pura (se prueba en node) ----------
-// El módulo depende del rol, no de la lista guardada del usuario: así lo ve el jefe de despachos sin configurarlo.
-function ordModulos_(rec,mods){
-  var otros=(mods||[]).filter(function(m){return m!=='ordenes';});
-  return rec&&ORD_VEN_[rec.role]?otros.concat('ordenes'):otros;
+// El auxiliar, y el jefe de despachos que no tenga Producción asignada, ven en Producción solo "Pedidos y órdenes".
+function ordSoloPedidos_(rol,mods){return rol==='aux_facturacion'||(rol==='despachos'&&(mods||[]).indexOf('produccion')<0);}
+// Menú del portal. Solo agrega la opción Producción al jefe de despachos: no le asigna el módulo ni sus demás datos.
+function ordPortalInfo_(rol,mods,info,catalogo){
+  info.soloPedidos=ordSoloPedidos_(rol,mods);
+  if(info.soloPedidos&&rol==='despachos')info.modulos=catalogo.filter(function(m){return m.id==='produccion'||mods.indexOf(m.id)>=0;});
+  return info;
 }
+function ordPuedeVer_(rol,mods){return !!ORD_VEN_[rol]&&(rol==='despachos'||(mods||[]).indexOf('produccion')>=0);}
 function ordEtapa_(o){
   if(o.estado==='Programada')return o.material==='Listo'?'envasado':'almacen';
   if(o.estado==='En proceso'||o.estado==='Pausada')return 'envasado';
@@ -25,27 +34,88 @@ function ordEtapa_(o){
   if(o.estado==='Por O2')return 'liberada';
   return o.estado==='Cerrada'?'cerrada':'';
 }
-function ordResumen_(o){
+function ordDeApp_(o){
   var d=o.dictamen||{};
-  return {id:o.id,numero:o.numero,etapa:ordEtapa_(o),estado:o.estado,material:o.material,codigo:o.codigo,producto:o.producto,plan:o.plan,
-    fechaProgramada:o.fechaProgramada||'',lote:o.lote||'',inicio:o.inicio||'',fin:o.fin||'',pausa:o.pausa?o.pausa.motivo:'',
-    hechas:o.hechas,aprobadas:o.aprobadas,rechazadas:o.rechazadas,motivoRechazo:o.motivoRechazo||'',notaCierre:o.notaCierre||'',
-    calidadPor:d.por||'',calidadEn:d.en||'',o2:o.o2||'',o2Por:o.o2Registro?o.o2Registro.por:'',o2En:o.o2Registro?o.o2Registro.en:''};
+  return {origen:'app',id:o.id,numero:o.numero,etapa:ordEtapa_(o),estado:o.estado,material:o.material,codigo:o.codigo||'',producto:o.producto,plan:o.plan,
+    fecha:o.fechaProgramada||String(o.creadoEn||'').slice(0,10),lote:o.lote||'',inicio:o.inicio||'',fin:o.fin||'',pausa:o.pausa?o.pausa.motivo:'',
+    hechas:o.hechas==null?'':o.hechas,aprobadas:o.aprobadas==null?'':o.aprobadas,rechazadas:o.rechazadas==null?'':o.rechazadas,
+    motivoRechazo:o.motivoRechazo||'',notaCierre:o.notaCierre||'',calidadPor:d.por||'',calidadEn:d.en||'',
+    o2:o.o2||'',o2Por:o.o2Registro?o.o2Registro.por:'',o2En:o.o2Registro?o.o2Registro.en:''};
 }
-// Activas, más las cerradas de los últimos días. Las anuladas no salen.
-function ordLista_(ordenes,ahora){
-  var lim=ahora-ORD_DIAS_CERRADAS_*86400000;
-  return ordenes.filter(function(o){var e=ordEtapa_(o);return e&&(e!=='cerrada'||Date.parse((o.o2Registro&&o.o2Registro.en)||o.actualizadoEn||o.creadoEn)>lim);})
-    .map(ordResumen_).sort(function(a,b){return String(a.numero).localeCompare(String(b.numero));});
+function ordFecha_(v){
+  var m=String(v||'').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m?m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2):String(v||'').trim().slice(0,10);
+}
+// PROGRAMACION y PARADAS en texto (getDisplayValues) → órdenes por ID. Busca las columnas por nombre.
+function ordDeErp_(prog,paradas){
+  function cols(t,nombres){
+    var h=(t[0]||[]).map(function(x){return String(x).trim().toUpperCase();});
+    return nombres.map(function(n){var i=h.indexOf(n.toUpperCase());if(i<0)throw new Error('En ERP_PLANTA falta la columna '+n+'.');return i;});
+  }
+  var c=cols(prog,['ID_Orden','Fecha','ID_Ref','Cantidad_Programada','Estatus','Hora_Inicio','Hora_Fin','Cantidad_Real','Lote/Fecha FP','Fecha_Fin','Material_Alistado']);
+  var pausas={};
+  if(paradas&&paradas.length>1){var p=cols(paradas,['ID_Orden','Hora_Inicio_Parada','Hora_Fin_Parada','Motivo']);
+    paradas.slice(1).forEach(function(r){var id=String(r[p[0]]).trim();if(id&&String(r[p[1]]).trim()&&!String(r[p[2]]).trim())pausas[id]=String(r[p[3]]).trim()||'sin motivo';});}
+  var out={};
+  prog.slice(1).forEach(function(r){
+    var v=c.map(function(i){return String(r[i]==null?'':r[i]).trim();}),id=v[0],est=v[4].toLowerCase();if(!id)return;
+    var alistado=v[10].toUpperCase()==='TRUE'||v[10].toUpperCase()==='VERDADERO';
+    var etapa=est==='finalizada'?'terminada':est==='en proceso'?'envasado':est==='programada'?(alistado?'envasado':'almacen'):'';
+    if(!etapa)return;
+    var pausa=est==='en proceso'?(pausas[id]||''):'';
+    out[id]={origen:'erp',id:id,numero:id,etapa:etapa,estado:est==='en proceso'?(pausa?'Pausada':'En proceso'):v[4],material:alistado?'Listo':'Pendiente',
+      codigo:'',producto:v[2],plan:v[3],fecha:ordFecha_(v[1]),lote:v[8],inicio:v[5],fin:etapa==='terminada'?ordFecha_(v[9]):'',hora:etapa==='terminada'?v[6]:'',
+      hechas:v[7],pausa:pausa};
+  });
+  return out;
+}
+// Junta los pedidos con su orden y arma la lista de órdenes según el rol.
+function ordArmar_(rol,app,erp,pedidos,ahora,hoy){
+  var deApp={},porOrden={};
+  app.forEach(function(o){deApp[o.id]=o;if(o.numero)deApp[o.numero]=o;});
+  pedidos.forEach(function(s){
+    s.orden=null;if(s.estado!=='Programada'||!s.ordenId)return;
+    porOrden[s.ordenId]=s;
+    var a=deApp[s.ordenId];
+    s.orden=a?ordDeApp_(a):(erp[s.ordenId]||null);
+  });
+  if(!ORD_TODAS_[rol])return null;
+  function dias(n){return new Date(Date.parse(hoy+'T00:00:00Z')-n*86400000).toISOString().slice(0,10);}
+  var lim=ahora-ORD_DIAS_CERRADAS_*86400000,desde=dias(ORD_ERP_DIAS_);
+  var lista=app.filter(function(o){var e=ordEtapa_(o);return e&&(e!=='cerrada'||Date.parse((o.o2Registro&&o.o2Registro.en)||o.actualizadoEn||o.creadoEn)>lim);}).map(ordDeApp_);
+  Object.keys(erp).forEach(function(id){var o=erp[id];
+    if(o.etapa!=='terminada'&&(o.estado!=='Programada'||o.fecha>=desde))lista.push(o);});
+  lista.forEach(function(o){var s=porOrden[o.id]||porOrden[o.numero];o.pedido=s?s.numero+' · '+s.cliente:'';});
+  return lista.sort(function(a,b){return String(b.fecha).localeCompare(String(a.fecha))||String(a.numero).localeCompare(String(b.numero));});
 }
 
 // ---------- servidor ----------
-function ordRol_(){if(!ORD_VEN_[CURRENT_ROLE_])throw new Error('No tienes permiso para ver las órdenes.');return CURRENT_ROLE_;}
-// Pantalla de la pestaña Órdenes (archivo Ordenes.html).
+function ordRol_(){if(!ordPuedeVer_(CURRENT_ROLE_,CURRENT_MODULES_))throw new Error('No tienes permiso para ver las órdenes.');return CURRENT_ROLE_;}
+// Pantalla "Pedidos y órdenes" (archivo Ordenes.html).
 function ordUi(){ordRol_();return HtmlService.createHtmlOutputFromFile('Ordenes').getContent();}
+// Lectura de ERP_PLANTA con caché corta. Solo deja las abiertas y las terminadas recientes.
+function ordErp_(hoy){
+  var hit=prodCacheGet_('ordErp');if(hit)return hit;
+  var ss=SpreadsheetApp.openById(PROD_ERP_ID_);
+  function leer(n,cols){var sh=ss.getSheetByName(n);if(!sh)throw new Error('No está la hoja '+n+'.');
+    return sh.getRange(1,1,Math.max(1,sh.getLastRow()),Math.min(cols,sh.getLastColumn())).getDisplayValues();}
+  var todas=ordDeErp_(leer('PROGRAMACION',19),leer('PARADAS',8)),out={};
+  var desde=new Date(Date.parse(hoy+'T00:00:00Z')-ORD_ERP_GUARDA_*86400000).toISOString().slice(0,10);
+  Object.keys(todas).forEach(function(id){var o=todas[id];if(o.etapa!=='terminada'||o.fecha>=desde)out[id]=o;});
+  prodCachePut_('ordErp',out,20);return out;
+}
 function ordInicio(){
-  var rol=ordRol_();
-  return {cierra:!!ORD_CIERRAN_[rol],hora:new Date().toISOString(),ordenes:ordLista_(plantaLeerRapido_(),Date.now())};
+  var rol=ordRol_(),hoy=solHoy_(),erp={},aviso='';
+  var out={rol:rol,hoy:hoy,cierra:!!ORD_CIERRAN_[rol],pide:false,decide:false,solicitudes:null};
+  if(SOL_PIDEN_[rol]||SOL_DECIDEN_[rol]){
+    var s=solInicio();out.usuario=s.usuario;out.pide=s.pide;out.decide=s.decide;out.solicitudes=s.solicitudes;out.productos=s.productos||null;out.herramientas=s.herramientas||null;
+  }
+  try{erp=ordErp_(hoy);}catch(e){aviso='No se pudo leer ERP_PLANTA: '+e.message;}
+  // Para los demás roles los pedidos solo sirven para rotular cada orden con su número y cliente.
+  var pedidos=out.solicitudes||solLeer_().map(solPublica_);
+  out.ordenes=ordArmar_(rol,plantaLeerRapido_(),erp,pedidos,Date.now(),hoy);
+  out.aviso=aviso;out.hora=new Date().toISOString();
+  return out;
 }
 function ordCerrarO2(p){
   var rol=ordRol_();p=p||{};
@@ -54,7 +124,7 @@ function ordCerrarO2(p){
   try{
     var todas=plantaLeer_(),o=todas.filter(function(x){return x.id===String(p.id||'');})[0];if(!o)throw new Error('No existe la orden.');
     if(o.estado==='Cerrada'){
-      if(o.o2===String(p.o2||'').trim())return ordResumen_(o); // doble clic o reintento
+      if(o.o2===String(p.o2||'').trim())return ordDeApp_(o); // doble clic o reintento
       throw new Error('La orden ya la cerró '+(o.o2Registro?o.o2Registro.por:'otra persona')+' con la O2 '+o.o2+'.');
     }
     if(o.estado!=='Por O2')throw new Error('Calidad todavía no ha liberado esta orden.');
@@ -62,6 +132,6 @@ function ordCerrarO2(p){
     // ya validado arriba; el evento queda registrado con su usuario y su rol reales.
     var fila=o._fila,r=plantaAplicar_('jefe_produccion',CURRENT_USER_,o,'cerrar_o2',{o2:p.o2},Date.now());r.orden._fila=fila;
     plantaGuardar_(r.orden,plantaCon_(todas,r.orden));plantaEvento_(r.orden,'cerrar_o2','',r.detalle);
-    return ordResumen_(r.orden);
+    return ordDeApp_(r.orden);
   }finally{lock.releaseLock();}
 }

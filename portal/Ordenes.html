@@ -1,7 +1,9 @@
 <style>
-.or{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
-.or>section{min-width:0}
+.or{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);color:#17202a}
+.or>section,.or>div{min-width:0}
+.or [hidden]{display:none!important}
 .or h2{margin:0 0 10px;font-size:18px;color:#17202a}
+.or .ord{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .or .etapas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .or .etapa{font:inherit;text-align:left;background:#fff;border:2px solid #e4e7ec;border-radius:14px;padding:12px;cursor:pointer;color:#17202a;display:grid;gap:2px;min-width:0}
 .or .etapa b{font-size:28px;line-height:1.1}
@@ -9,47 +11,80 @@
 .or .etapa small{color:#667085;font-size:12px}
 .or .etapa[aria-pressed="true"]{border-color:#e30613;box-shadow:0 0 0 3px #ffee00}
 .or .lista{display:grid;gap:10px}
-.or .o{border:1px solid #e4e7ec;border-radius:12px;padding:12px;display:grid;gap:8px;background:#fff;color:#17202a;font-size:13px}
-.or .o.liberada{border-color:#12b76a;border-left-width:5px}
-.or .cab{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.or .o{border:1px solid #e4e7ec;border-radius:12px;padding:12px;display:grid;gap:6px;background:#fff;font-size:13px}
+.or .o.liberada,.or .o.porprogramar{border-left-width:5px}
+.or .o.liberada{border-color:#12b76a}
+.or .o.porprogramar{border-color:#fdb022}
+.or .cab{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between}
 .or .nom{font-size:14px;font-weight:700}
 .or small,.or .gris{color:#667085}
+.or .ped{font-weight:700;color:#175cd3}
 .or .est{font-weight:700;border-radius:20px;padding:3px 10px;font-size:12px;white-space:nowrap}
-.or .est.almacen{background:#fff5a8;color:#5f3d00}.or .est.envasado{background:#d1e9ff;color:#175cd3}.or .est.calidad{background:#ebe9fe;color:#5925dc}.or .est.liberada{background:#dcfae6;color:#05603a}.or .est.cerrada{background:#eef0f4;color:#475467}
+.or .est.porprogramar,.or .est.almacen{background:#fff5a8;color:#5f3d00}.or .est.envasado{background:#d1e9ff;color:#175cd3}.or .est.calidad{background:#ebe9fe;color:#5925dc}
+.or .est.liberada,.or .est.terminada,.or .est.programada{background:#dcfae6;color:#05603a}.or .est.cerrada,.or .est.anulada{background:#eef0f4;color:#475467}.or .est.rechazada{background:#fee4e2;color:#912018}
+.or .fuente{font-size:11px;border:1px solid #d0d5dd;border-radius:6px;padding:1px 6px;color:#667085;margin-right:6px}
 .or .rev{display:flex;gap:18px;flex-wrap:wrap;background:#f9fafb;border-radius:10px;padding:10px}
 .or .rev div{display:grid}
 .or .rev b{font-size:18px}
 .or .acc{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
-.or label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#667085;flex:1 1 200px;max-width:320px}
-.or input{font:inherit;font-size:16px;font-weight:400;color:#17202a;border:1px solid #d0d5dd;border-radius:10px;padding:9px 10px;background:#fff;width:100%;box-sizing:border-box}
+.or .det{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:#f9fafb;padding:12px;border-radius:12px}
+.or label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#667085;min-width:0}
+.or .acc label,.or .det label{flex:1 1 150px;max-width:320px}
+.or input,.or select{font:inherit;font-size:16px;font-weight:400;color:#17202a;border:1px solid #d0d5dd;border-radius:10px;padding:9px 10px;background:#fff;width:100%;box-sizing:border-box;min-width:0}
+.or form.nueva{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;align-items:end}
+.or .ancho{grid-column:1/-1}
+.or .buscar{margin-bottom:10px;max-width:360px}
 .or .btn{font:700 13px "Segoe UI",sans-serif;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;background:#e30613;color:#fff}
 .or .btn.g{background:#eef0f4;color:#17202a}
 .or .btn:disabled{opacity:.5;cursor:wait}
 .or .err{color:#b42318;font-weight:700;font-size:13px}
 .or .err:empty{display:none}
 .or .tw{overflow-x:auto}
-.or table{width:100%;border-collapse:collapse;font-size:13px;color:#17202a}
+.or table{width:100%;border-collapse:collapse;font-size:13px}
 .or th{background:#fff5a8;text-align:left;padding:8px;font-size:12px}
 .or td{padding:8px;border-bottom:1px solid #ececec;vertical-align:top}
 @media (max-width:640px){.or .etapas{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-<div class="or">
-  <div class="etapas" id="orEtapas"></div>
-  <section class="panel">
-    <h2 id="orTit">Órdenes activas</h2>
-    <div class="err" id="orErr" role="alert"></div>
-    <div class="lista" id="orLista">Cargando…</div>
+<div class="or" id="orRaiz">
+  <div class="err" id="orErr" role="alert"></div>
+  <section class="panel" id="orNueva" hidden>
+    <h2>Nuevo pedido a producción</h2>
+    <form class="nueva" id="orForm" novalidate>
+      <label class="ancho">Producto<input id="orProd" list="orProductos" autocomplete="off" placeholder="Escribe parte del nombre o el código"><datalist id="orProductos"></datalist></label>
+      <label>Cantidad (unidades)<input id="orCant" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>Fecha requerida<input id="orFecha" type="date"></label>
+      <label>Cliente o número de pedido<input id="orCli" maxlength="120"></label>
+      <label class="ancho">Nota (opcional)<input id="orNota" maxlength="300"></label>
+      <div><button class="btn" id="orEnviar" type="submit">Enviar pedido</button></div>
+      <div class="err ancho" id="orFormErr" role="alert"></div>
+    </form>
   </section>
-  <section class="panel">
-    <h2>Cerradas en los últimos 7 días</h2>
-    <div class="tw" id="orCerradas"></div>
+  <section class="panel" id="orPed" hidden>
+    <h2 id="orPedTit">Pedidos</h2>
+    <div class="lista" id="orPedidos"></div>
   </section>
+  <div class="ord" id="orOrd" hidden>
+    <div class="etapas" id="orEtapas"></div>
+    <section class="panel">
+      <h2 id="orTit">Órdenes de producción</h2>
+      <input class="buscar" id="orBuscar" type="search" placeholder="Buscar producto, orden o cliente" aria-label="Buscar orden">
+      <div class="lista" id="orLista"></div>
+    </section>
+    <section class="panel">
+      <h2>Cerradas con O2 en los últimos 7 días</h2>
+      <div class="tw" id="orCerradas"></div>
+    </section>
+  </div>
+  <div class="panel" id="orCargando">Cargando pedidos y órdenes…</div>
 </div>
 <script>
+// Vive dentro de Producción: los atributos son data-or-* para no chocar con los clics de esa pantalla.
 (function(){
-  var D=null,filtro='',abierta=null,ocupado=false,turno=0;
+  var D=null,filtro='',verTodos=false,pedAb=null,ordAb=null,ocupado=false,turno=0,idNuevo=nuevoId(),productos='';
   var ETAPAS=[['almacen','Almacén','Pendiente por empaque'],['envasado','Envasado','Por iniciar o en proceso'],['calidad','Calidad','Esperando dictamen'],['liberada','Liberada','Falta la O2']];
+  var NOMBRES={almacen:'Almacén',envasado:'Envasado',calidad:'Calidad',liberada:'Liberada',cerrada:'Cerrada',terminada:'Terminada'};
   function $(id){return document.getElementById(id);}
+  function nuevoId(){return 'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
   function h(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function fecha(v){var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return m[3]+'/'+m[2]+'/'+m[1];
     return v?new Date(v).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';}
@@ -58,65 +93,155 @@
     if(arg===undefined)r[fn]();else r[fn](arg);
   }
   function cargar(){
-    if(!$('orLista')||ocupado)return;var t=++turno;
-    llamar('ordInicio',undefined,function(r){if(t!==turno||ocupado)return;D=r;$('orErr').textContent='';pintar();},
-      function(m){if(t!==turno)return;$('orErr').textContent='No se pudo actualizar: '+m;});
+    if(!$('orRaiz')||ocupado)return;var t=++turno;
+    llamar('ordInicio',undefined,function(r){if(t!==turno||ocupado||!$('orRaiz'))return;D=r;$('orErr').textContent=D.aviso||'';pintar();},
+      function(m){if(t!==turno||!$('orRaiz'))return;$('orErr').textContent='No se pudo actualizar: '+m;});
   }
+  // En qué va una orden, en una frase.
   function detalle(o){
-    if(o.etapa==='almacen')return o.material==='Por aprobar'?'Empaque alistado, falta que el jefe lo acepte':'Almacén no ha alistado el empaque';
+    var desde=/^\d{1,2}:\d{2}/.test(o.inicio)?'las '+String(o.inicio).replace(/^(\d{1,2}:\d{2}).*/,'$1'):fecha(o.inicio);
+    if(o.etapa==='almacen')return o.material==='Por aprobar'?'Empaque alistado, falta que el jefe lo acepte':'Empaque sin alistar';
     if(o.etapa==='envasado'){
-      var t=o.estado==='Programada'?'Empaque listo, por iniciar':o.estado==='Pausada'?'Pausada: '+o.pausa:'En proceso desde '+fecha(o.inicio);
-      return t+(o.estado!=='Programada'&&o.material!=='Listo'?' · empaque sin confirmar':'');
+      if(o.estado==='Programada')return 'Empaque listo, por iniciar';
+      if(o.estado==='Pausada')return 'Pausada: '+o.pausa;
+      return 'En proceso'+(o.inicio?' desde '+desde:'')+(o.origen==='app'&&o.material!=='Listo'?' · empaque sin confirmar':'');
     }
     if(o.etapa==='calidad')return 'Enviada a calidad el '+fecha(o.fin)+' con '+o.hechas+' unidades';
-    return 'Calidad dictaminó el '+fecha(o.calidadEn)+' ('+o.calidadPor+')';
+    if(o.etapa==='liberada')return 'Calidad dictaminó el '+fecha(o.calidadEn)+' ('+o.calidadPor+'): '+o.aprobadas+' aprobadas de '+o.hechas;
+    if(o.etapa==='cerrada')return o.aprobadas+' aprobadas de '+o.hechas+' · O2 '+o.o2;
+    return 'Envasado terminado'+(o.fin?' el '+fecha(o.fin):'')+(o.hechas?' con '+o.hechas+' unidades':'');
   }
-  function tarjeta(o){
-    var nombre=ETAPAS.filter(function(e){return e[0]===o.etapa;})[0][1];
-    var t='<article class="o '+o.etapa+'"><div class="cab"><div><div class="nom">'+h(o.producto)+'</div><small>'+h(o.numero)+' · '+h(o.codigo)+' · '+h(o.plan)+' unidades'
-      +(o.fechaProgramada?' · programada '+fecha(o.fechaProgramada):'')+(o.lote?' · lote '+h(o.lote):'')+'</small></div><span class="est '+o.etapa+'">'+nombre+'</span></div><div class="gris">'+h(detalle(o))+'</div>';
+  function insignia(clase,texto){return '<span class="est '+clase+'">'+texto+'</span>';}
+  function origen(o){return o.origen==='erp'?'<span class="fuente" title="Orden de ERP_PLANTA: no registra calidad ni O2">ERP_PLANTA</span>':'';}
+
+  /* ---------- Pedidos de facturación ---------- */
+  function pedido(s){
+    var o=s.orden,clase,texto,linea='';
+    if(s.estado==='Pendiente'){clase='porprogramar';texto='Por programar';}
+    else if(s.estado==='Rechazada'){clase='rechazada';texto='Rechazado';linea='Motivo: '+s.motivo;}
+    else if(s.estado==='Anulada'){clase='anulada';texto='Anulado';}
+    else if(o){clase=o.etapa;texto=NOMBRES[o.etapa];linea=detalle(o);}
+    else{clase='programada';texto='Programado';linea='No se encuentra la orden en la planta';}
+    var t='<article class="o '+(s.estado==='Pendiente'?'porprogramar':'')+'"><div class="cab"><div><div class="nom">'+h(s.producto)+' · '+h(s.cantidad)+' und</div><small>'+h(s.numero)+' · '+h(s.cliente)+' · para el '+fecha(s.fechaRequerida)+' · pidió '+h(s.creadoPor)+'</small></div>'+insignia(clase,texto)+'</div>';
+    if(s.nota)t+='<div class="gris">'+h(s.nota)+'</div>';
+    if(s.estado==='Programada')t+='<div>'+(o?origen(o):'')+'<span class="gris">Programado para el '+fecha(s.fechaProgramada)+(s.ordenId?' · orden '+h(o?o.numero:s.ordenId):'')+'</span></div>';
+    if(linea)t+='<div><b>'+h(linea)+'</b></div>';
+    if(s.estado!=='Pendiente')return t+'</article>';
+    if(pedAb&&pedAb.id===s.id)return t+formulario(s)+'</article>';
+    var acc='';
+    if(D.decide)acc+='<button type="button" class="btn" data-or-acc="programar" data-or-id="'+h(s.id)+'">Programar</button><button type="button" class="btn g" data-or-acc="rechazar" data-or-id="'+h(s.id)+'">Rechazar</button>';
+    if(D.pide&&s.creadoPor===D.usuario)acc+='<button type="button" class="btn g" data-or-acc="anular" data-or-id="'+h(s.id)+'">Anular</button>';
+    return t+(acc?'<div class="acc">'+acc+'</div>':'')+'</article>';
+  }
+  function formulario(s){
+    var a=pedAb.accion,t='<div class="det">';
+    if(a==='programar'){
+      t+='<label>Fecha de producción<input type="date" id="orPF" min="'+D.hoy+'" value="'+(s.fechaRequerida>=D.hoy?h(s.fechaRequerida):D.hoy)+'"></label>'
+        +'<label>Herramienta<select id="orPH"><option value="">Sin definir</option>'+(D.herramientas||[]).map(function(x){return '<option>'+h(x)+'</option>';}).join('')+'</select></label>'
+        +'<label>Prioridad<input type="number" id="orPP" min="1" max="99" step="1"></label>'
+        +'<button type="button" class="btn" data-or-ok="1">Confirmar programación</button>';
+    }else if(a==='rechazar'){
+      t+='<label>Motivo del rechazo<input id="orPM" maxlength="300"></label><button type="button" class="btn" data-or-ok="1">Confirmar rechazo</button>';
+    }else t+='<span>¿Anular '+h(s.numero)+'?</span><button type="button" class="btn" data-or-ok="1">Sí, anular</button>';
+    return t+'<button type="button" class="btn g" data-or-cerrar="1">Cancelar</button><div class="err" id="orPE" role="alert"></div></div>';
+  }
+  // conserva: en la actualización automática no se repinta un formulario que se está llenando.
+  function pintarPedidos(conserva){
+    var L=D.solicitudes;$('orPed').hidden=!L;if(!L)return;
+    var pend=L.filter(function(s){return s.estado==='Pendiente';}).length;
+    $('orPedTit').textContent=(D.decide?'Pedidos de facturación':'Mis pedidos')+(pend?' · '+pend+' por programar':'');
+    if(pedAb&&!L.some(function(s){return s.id===pedAb.id&&s.estado==='Pendiente';}))pedAb=null;
+    if(conserva&&pedAb&&$('orPE'))return;
+    // Primero lo que falta por programar, luego lo que va en planta y al final lo terminado, rechazado o anulado.
+    function peso(s){if(s.estado==='Pendiente')return 0;if(s.estado!=='Programada')return 3;var e=s.orden&&s.orden.etapa;return e==='cerrada'||e==='terminada'?2:1;}
+    L=L.slice().sort(function(a,b){return peso(a)-peso(b);});
+    // Quien ya ve las órdenes abajo solo necesita arriba los pedidos por programar.
+    var corta=!!D.ordenes&&!verTodos,ver=corta?L.slice(0,pend):L;
+    var t=ver.length?ver.map(pedido).join(''):'<small>'+(L.length?'No hay pedidos por programar.':'Todavía no hay pedidos.')+'</small>';
+    if(D.ordenes&&L.length>pend)t+='<div class="acc"><button type="button" class="btn g" data-or-todos="1">'+(verTodos?'Ver solo los pendientes':'Ver los demás pedidos ('+(L.length-pend)+')')+'</button></div>';
+    $('orPedidos').innerHTML=t;
+  }
+
+  /* ---------- Órdenes por etapa ---------- */
+  function orden(o){
+    var t='<article class="o '+o.etapa+'"><div class="cab"><div><div class="nom">'+h(o.producto)+'</div><small>'+h(o.numero)+(o.codigo?' · '+h(o.codigo):'')+' · '+h(o.plan)+' unidades'
+      +(o.fecha?' · '+fecha(o.fecha):'')+(o.lote?' · lote '+h(o.lote):'')+'</small>'+(o.pedido?'<div class="ped">Pedido '+h(o.pedido)+'</div>':'')+'</div>'+insignia(o.etapa,NOMBRES[o.etapa])+'</div><div class="gris">'+origen(o)+h(detalle(o))+'</div>';
     if(o.etapa!=='liberada')return t+'</article>';
     t+='<div class="rev"><div><small>Programadas</small><b>'+h(o.plan)+'</b></div><div><small>Envasadas</small><b>'+h(o.hechas)+'</b></div><div><small>Aprobadas</small><b>'+h(o.aprobadas)+'</b></div><div><small>Rechazadas</small><b>'+h(o.rechazadas)+'</b></div></div>';
     if(o.motivoRechazo)t+='<div>Motivo del rechazo: '+h(o.motivoRechazo)+'</div>';
     if(o.notaCierre)t+='<div>Nota de envasado: '+h(o.notaCierre)+'</div>';
     if(!D.cierra)return t+'</article>';
-    if(abierta&&abierta.id===o.id){
-      t+='<form class="acc" data-id="'+h(o.id)+'"><label>O2 (número de la orden en SIIGO)<input id="orO2" maxlength="40" autocomplete="off" value="'+h(abierta.o2)+'"></label>'
-        +'<button class="btn" type="submit">Cerrar orden</button><button class="btn g" type="button" data-cancelar="1">Cancelar</button></form><div class="err" id="orPE" role="alert">'+h(abierta.error)+'</div>';
-    }else t+='<div class="acc"><button type="button" class="btn" data-abrir="'+h(o.id)+'">Cerrar con O2</button></div>';
+    if(ordAb&&ordAb.id===o.id){
+      t+='<form class="acc" data-or-id="'+h(o.id)+'"><label>O2 (número de la orden en SIIGO)<input id="orO2" maxlength="40" autocomplete="off" value="'+h(ordAb.o2)+'"></label>'
+        +'<button class="btn" type="submit">Cerrar orden</button><button class="btn g" type="button" data-or-cancelar="1">Cancelar</button></form><div class="err" id="orOE" role="alert">'+h(ordAb.error)+'</div>';
+    }else t+='<div class="acc"><button type="button" class="btn" data-or-abrir="'+h(o.id)+'">Cerrar con O2</button></div>';
     return t+'</article>';
   }
-  function pintar(){
-    var activas=D.ordenes.filter(function(o){return o.etapa!=='cerrada';});
+  function pintarOrdenes(conserva){
+    $('orOrd').hidden=!D.ordenes;if(!D.ordenes)return;
+    var activas=D.ordenes.filter(function(o){return o.etapa!=='cerrada'&&o.etapa!=='terminada';});
     $('orEtapas').innerHTML=ETAPAS.map(function(e){var n=activas.filter(function(o){return o.etapa===e[0];}).length;
-      return '<button type="button" class="etapa" data-e="'+e[0]+'" aria-pressed="'+(filtro===e[0])+'"><b>'+n+'</b><span>'+e[1]+'</span><small>'+e[2]+'</small></button>';}).join('');
+      return '<button type="button" class="etapa" data-or-e="'+e[0]+'" aria-pressed="'+(filtro===e[0])+'"><b>'+n+'</b><span>'+e[1]+'</span><small>'+e[2]+'</small></button>';}).join('');
     // Lo que se puede cerrar va primero.
-    var orden={liberada:0,calidad:1,envasado:2,almacen:3};
-    var ver=activas.filter(function(o){return !filtro||o.etapa===filtro;}).sort(function(a,b){return orden[a.etapa]-orden[b.etapa];});
-    $('orTit').textContent='Órdenes activas · '+ver.length+(filtro?' de '+activas.length:'');
+    var peso={liberada:0,calidad:1,envasado:2,almacen:3},q=$('orBuscar').value.trim().toLowerCase();
+    var ver=activas.filter(function(o){return (!filtro||o.etapa===filtro)&&(!q||(o.producto+' '+o.numero+' '+o.codigo+' '+o.pedido).toLowerCase().indexOf(q)>=0);})
+      .sort(function(a,b){return peso[a.etapa]-peso[b.etapa];});
+    $('orTit').textContent='Órdenes de producción · '+ver.length+(filtro||q?' de '+activas.length:' activas');
     // Mientras se escribe la O2 no se repinta la lista, para no quitar el foco ni el teclado.
-    var escribiendo=abierta&&$('orO2')&&document.activeElement===$('orO2')&&ver.some(function(o){return o.id===abierta.id;});
-    if(!escribiendo)$('orLista').innerHTML=ver.length?ver.map(tarjeta).join(''):'<small>No hay órdenes '+(filtro?'en esta etapa.':'activas.')+'</small>';
+    var escribiendo=conserva&&ordAb&&$('orO2')&&document.activeElement===$('orO2')&&ver.some(function(o){return o.id===ordAb.id;});
+    if(!escribiendo)$('orLista').innerHTML=ver.length?ver.map(orden).join(''):'<small>No hay órdenes '+(filtro||q?'con ese filtro.':'activas.')+'</small>';
     var c=D.ordenes.filter(function(o){return o.etapa==='cerrada';}).sort(function(a,b){return String(b.o2En).localeCompare(String(a.o2En));});
     $('orCerradas').innerHTML=c.length?'<table><tr><th>Orden</th><th>Producto</th><th>Aprobadas</th><th>O2</th><th>Cerró</th></tr>'+c.map(function(o){
       return '<tr><td>'+h(o.numero)+'</td><td>'+h(o.producto)+'</td><td>'+h(o.aprobadas)+' de '+h(o.hechas)+'</td><td><b>'+h(o.o2)+'</b></td><td>'+h(o.o2Por)+'<br><small>'+fecha(o.o2En)+'</small></td></tr>';}).join('')+'</table>':'<small>Ninguna todavía.</small>';
   }
-  $('orEtapas').addEventListener('click',function(ev){var b=ev.target.closest('button');if(!b||!D)return;var e=b.getAttribute('data-e');filtro=filtro===e?'':e;pintar();});
-  $('orLista').addEventListener('click',function(ev){
-    var b=ev.target.closest('button');if(!b||ocupado)return;
-    if(b.hasAttribute('data-abrir')){abierta={id:b.getAttribute('data-abrir'),o2:'',error:''};pintar();$('orO2').focus();}
-    else if(b.hasAttribute('data-cancelar')){abierta=null;pintar();}
+  function pintar(){
+    $('orCargando').hidden=true;
+    $('orNueva').hidden=!D.pide;
+    if(D.pide){$('orFecha').min=D.hoy;var ops=(D.productos||[]).map(function(p){return '<option value="'+h(p[1]+' · '+p[0])+'">';}).join('');if(ops!==productos){productos=ops;$('orProductos').innerHTML=ops;}}
+    pintarPedidos(true);pintarOrdenes(true);
+  }
+
+  /* ---------- Eventos ---------- */
+  $('orRaiz').addEventListener('click',function(ev){
+    var b=ev.target.closest('button');if(!b||!D||ocupado)return;
+    if(b.hasAttribute('data-or-e')){var e=b.getAttribute('data-or-e');filtro=filtro===e?'':e;pintarOrdenes();}
+    else if(b.hasAttribute('data-or-abrir')){ordAb={id:b.getAttribute('data-or-abrir'),o2:'',error:''};pintarOrdenes();$('orO2').focus();}
+    else if(b.hasAttribute('data-or-cancelar')){ordAb=null;pintarOrdenes();}
+    else if(b.hasAttribute('data-or-acc')){pedAb={id:b.getAttribute('data-or-id'),accion:b.getAttribute('data-or-acc')};pintarPedidos();}
+    else if(b.hasAttribute('data-or-cerrar')){pedAb=null;pintarPedidos();}
+    else if(b.hasAttribute('data-or-todos')){verTodos=!verTodos;pintarPedidos();}
+    else if(b.hasAttribute('data-or-ok')){
+      var a=pedAb.accion,p={id:pedAb.id},texto=b.textContent;
+      if(a==='programar'){p.fechaProgramada=$('orPF').value;p.herramienta=$('orPH').value;p.prioridad=$('orPP').value;}
+      if(a==='rechazar')p.motivo=$('orPM').value;
+      ocupado=true;b.disabled=true;b.textContent='Guardando…';
+      llamar({programar:'solProgramar',rechazar:'solRechazar',anular:'solAnular'}[a],p,function(){ocupado=false;pedAb=null;cargar();},
+        function(m){ocupado=false;b.disabled=false;b.textContent=texto;if($('orPE'))$('orPE').textContent=m;});
+    }
   });
-  $('orLista').addEventListener('input',function(ev){if(abierta&&ev.target.id==='orO2')abierta.o2=ev.target.value;});
+  $('orBuscar').addEventListener('input',function(){if(D&&D.ordenes)pintarOrdenes(false);});
+  $('orLista').addEventListener('input',function(ev){if(ordAb&&ev.target.id==='orO2')ordAb.o2=ev.target.value;});
   $('orLista').addEventListener('submit',function(ev){
-    ev.preventDefault();if(ocupado||!abierta)return;
-    var o2=$('orO2').value.trim();if(!o2){$('orPE').textContent='Escribe la O2.';return;}
+    ev.preventDefault();if(ocupado||!ordAb)return;
+    var o2=$('orO2').value.trim();if(!o2){$('orOE').textContent='Escribe la O2.';return;}
     var b=ev.target.querySelector('[type=submit]');ocupado=true;b.disabled=true;b.textContent='Cerrando…';
-    llamar('ordCerrarO2',{id:abierta.id,o2:o2},function(){ocupado=false;abierta=null;cargar();},
-      function(m){ocupado=false;b.disabled=false;b.textContent='Cerrar orden';abierta.error=m;$('orPE').textContent=m;});
+    llamar('ordCerrarO2',{id:ordAb.id,o2:o2},function(){ocupado=false;ordAb=null;cargar();},
+      function(m){ocupado=false;b.disabled=false;b.textContent='Cerrar orden';ordAb.error=m;if($('orOE'))$('orOE').textContent=m;});
+  });
+  $('orForm').addEventListener('submit',function(ev){
+    ev.preventDefault();if(!D||ocupado)return;
+    var txt=$('orProd').value.trim().toLowerCase(),ref=(D.productos||[]).filter(function(p){return (p[1]+' · '+p[0]).toLowerCase()===txt||p[0]===txt||p[1].toLowerCase()===txt;})[0];
+    var cant=Number($('orCant').value);
+    var falta=!ref?'Elige un producto de la lista.':!(cant>=1&&cant%1===0)?'Escribe la cantidad en unidades enteras.':!$('orFecha').value?'Escribe la fecha requerida.':!$('orCli').value.trim()?'Escribe el cliente o el número de pedido.':'';
+    $('orFormErr').textContent=falta;if(falta)return;
+    ocupado=true;var b=$('orEnviar');b.disabled=true;b.textContent='Enviando…';
+    var listo=function(){ocupado=false;b.disabled=false;b.textContent='Enviar pedido';};
+    llamar('solCrear',{id:idNuevo,codigo:ref[0],cantidad:cant,fechaRequerida:$('orFecha').value,cliente:$('orCli').value,nota:$('orNota').value},
+      function(){listo();idNuevo=nuevoId();$('orForm').reset();cargar();},function(m){listo();$('orFormErr').textContent=m;});
   });
   if(window.orTimer)clearInterval(window.orTimer);
-  window.orTimer=setInterval(function(){if(document.body.getAttribute('data-mod')==='ordenes'&&!document.hidden&&window.poInfo)cargar();},15000);
+  // Solo actualiza mientras la pantalla se está viendo.
+  window.orTimer=setInterval(function(){var r=$('orRaiz');if(r&&r.offsetParent!==null&&!document.hidden&&window.poInfo)cargar();},15000);
   window.orCargar=cargar;cargar();
 })();
 </script>

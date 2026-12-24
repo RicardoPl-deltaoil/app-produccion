@@ -10,12 +10,12 @@ var SOL_COLS_=['id','numero','estado','codigo','producto','cantidad','fechaReque
   'decididoPor','decididoEn','motivo','fechaProgramada','prioridad','herramienta','ordenId'];
 var SOL_PIDEN_={aux_facturacion:1,admin:1};
 var SOL_DECIDEN_={jefe_produccion:1,admin:1};
-var SOL_FUNCS_={solUi:1,solInicio:1,solCrear:1,solAnular:1,solProgramar:1,solRechazar:1};
+var SOL_FUNCS_={solCrear:1,solAnular:1,solProgramar:1,solRechazar:1};
 // Lo único que puede llamar el auxiliar de facturación.
-var SOL_AUX_FUNCS_={getUserRole:1,getPlataformaInfo:1,getBrand:1,solUi:1,solInicio:1,solCrear:1,solAnular:1};
+var SOL_AUX_FUNCS_={getUserRole:1,getPlataformaInfo:1,getBrand:1,ordUi:1,ordInicio:1,solCrear:1,solAnular:1};
 (function(){
   if(typeof RPC_FUNCS_==='undefined')return;
-  Object.keys(SOL_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;RPC_MODULE_[f]='solicitudes';});
+  Object.keys(SOL_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;RPC_MODULE_[f]='produccion';});
 })();
 
 // ---------- lógica pura (se prueba en node) ----------
@@ -153,7 +153,7 @@ function solDecidir_(accion,p){
     var r=solAplicar_(CURRENT_ROLE_,CURRENT_USER_,s,accion,p,solHoy_(),new Date().toISOString());
     if(accion==='programar'&&SOL_DESTINO_==='erp'){
       r.ordenId=solEscribirErp_(r); // primero la orden: si falla, la solicitud sigue Pendiente
-      try{var c=CacheService.getScriptCache();c.remove('prodDatos_n');c.remove('prodErpParaApp_n');}catch(e){}
+      try{var c=CacheService.getScriptCache();c.remove('prodDatos_n');c.remove('prodErpParaApp_n');c.remove('ordErp_n');}catch(e){}
     }
     solGuardar_(r);
     try{prodLog_(Utilities.formatDate(new Date(),'America/Bogota','yyyy-MM-dd HH:mm:ss'),[{accion:'solicitud '+accion,orden:r.ordenId||r.numero,antes:'Pendiente',despues:r.estado+(r.motivo?': '+r.motivo:'')}]);}catch(e){}

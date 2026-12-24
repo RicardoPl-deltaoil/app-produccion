@@ -1,12 +1,33 @@
-# Pestaña Órdenes en el portal (Apps Script "Tablero Portal Operativo Delta")
+# Pedidos y órdenes dentro de Producción (Apps Script "Tablero Portal Operativo Delta")
 
-Muestra las órdenes activas de la app por etapa (Almacén, Envasado, Calidad, Liberada) y deja cerrar con la O2 las liberadas.
-Ven: despachos, jefe_produccion, supervisor, admin, control y gerencia (solo consulta). La app no cambia.
+Une la pantalla de Solicitudes (publicada en la versión 94) con la de órdenes, como una pestaña dentro de Producción.
 
-1. Anotar la versión publicada del portal web y respaldar PortalConfig, Código, PortalEstilos e Index.
-2. Archivos nuevos al FINAL de la lista: script **OrdenesServidor** y HTML **Ordenes**.
-3. Exportar los cuatro archivos actuales y correr `python3 -I integrar.py <origen> <destino>`; pegar los resultados.
-4. Probar en /dev (sin cerrar órdenes reales).
-5. Publicar versión nueva SOLO en la implementación del portal web. No tocar las de despachos ni la de la app.
+| Rol | Qué ve | Qué puede hacer |
+| --- | --- | --- |
+| aux_facturacion | Solo sus pedidos, con la etapa de cada uno | Pedir y anular |
+| jefe_produccion | Pedidos y todas las órdenes | Programar, rechazar y cerrar con O2 |
+| despachos | En Producción, solo las órdenes | Cerrar con O2 |
+| supervisor, control | Las órdenes, si tienen Producción | Cerrar con O2 |
+| gerencia | Las órdenes, si tiene Producción | Solo consulta |
+| admin | Todo | Todo |
+
+Las órdenes de la app pasan por Almacén, Envasado, Calidad y Liberada. Las de ERP_PLANTA solo por Almacén,
+Envasado y Terminada, porque allí no se registra calidad ni O2. Las de ERP_PLANTA que siguen "Programada"
+con fecha de hace más de 7 días no se listan.
+
+## Pasos
+
+1. Anotar la versión publicada del portal web (la 94 al escribir esto) y respaldar PortalConfig, Código, Index,
+   Produccion, SolicitudesServidor y Solicitudes.
+2. Exportar PortalConfig.gs, Código.gs, Index.html y Produccion.html y correr
+   `python3 -I integrar.py <origen> <destino>`. Si el portal cambió, falla sin escribir nada. Pegar los cuatro.
+3. Reemplazar **SolicitudesServidor**. Crear el script **OrdenesServidor** al FINAL de la lista y el HTML
+   **Ordenes**. Borrar el HTML **Solicitudes**, que ya no se usa.
+4. Probar en /dev. **Programar escribe de verdad en ERP_PLANTA › PROGRAMACION**: borrar la fila de prueba al
+   terminar. No cerrar con O2 órdenes reales.
+5. Publicar una versión nueva SOLO en la implementación del portal web. No tocar "API app producción" ni la de
+   despachos.
+6. Configuración › Usuarios: crear el usuario `aux_facturacion` y confirmar los roles `jefe_produccion` y
+   `despachos`.
 
 Volver atrás: publicar la versión anterior.
