@@ -27,8 +27,8 @@ fecha: no se borra nada. Son horas de reloj: cuentan noches y descansos.
 terminado (las de la app y todas las de la app de siempre), con la hora de cada paso, los minutos de cada uno,
 las paradas por motivo, los operarios y el pedido. Se actualiza al cerrar con O2 y una vez al día. No agrega ni
 cambia columnas en las hojas que ya existen. Las columnas propias de análisis van a la derecha de las de siempre.
-De las órdenes de la app de siempre no hay hora de programación, calidad ni O2 (allí no se registran), y los
-tiempos de envasado que cruzan de un día a otro quedan vacíos.
+De las órdenes de la app de siempre no hay hora de programación, calidad ni O2 (allí no se registran). Tampoco
+queda el día en que empezaron: si duraron más de un día, sus minutos de envasado salen vacíos o más cortos.
 
 ## Pasos
 
