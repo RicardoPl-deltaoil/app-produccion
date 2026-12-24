@@ -1,5 +1,5 @@
 // ===== Solicitudes de pedidos a producción (portal web) =====
-// El auxiliar de facturación pide; el jefe de producción programa o rechaza.
+// El auxiliar de facturación pide; el jefe de producción programa, cruza con una orden que ya existe o rechaza.
 // Las solicitudes se guardan en PRODUCCION_PORTAL_REGISTRO, pestaña APP_SOLICITUDES.
 // Al programar (SOL_DESTINO_='erp') se escribe UNA fila en ERP_PLANTA › PROGRAMACION, columnas A:Q.
 // No se tocan R y S (las calcula la hoja), ni se crean, renombran o borran hojas de ERP_PLANTA.
@@ -7,10 +7,10 @@
 var SOL_DESTINO_='erp'; // 'erp' = crea la orden en ERP_PLANTA · 'ninguno' = solo la marca aprobada
 var SOL_HOJA_='APP_SOLICITUDES';
 var SOL_COLS_=['id','numero','estado','codigo','producto','cantidad','fechaRequerida','cliente','nota','creadoPor','creadoEn',
-  'decididoPor','decididoEn','motivo','fechaProgramada','prioridad','herramienta','ordenId'];
+  'decididoPor','decididoEn','motivo','fechaProgramada','prioridad','herramienta','ordenId','cruce'];
 var SOL_PIDEN_={aux_facturacion:1,admin:1};
 var SOL_DECIDEN_={jefe_produccion:1,admin:1};
-var SOL_FUNCS_={solCrear:1,solAnular:1,solProgramar:1,solRechazar:1};
+var SOL_FUNCS_={solCrear:1,solAnular:1,solProgramar:1,solRechazar:1,solCruzar:1,solDescruzar:1};
 // Lo único que puede llamar el auxiliar de facturación.
 var SOL_AUX_FUNCS_={getUserRole:1,getPlataformaInfo:1,getBrand:1,ordUi:1,ordInicio:1,solCrear:1,solAnular:1};
 (function(){
@@ -46,7 +46,7 @@ function solAplicar_(rol,usuario,s,accion,d,hoy,iso){
       return {estado:'Pendiente',codigo:solTexto_(d.codigo,20),producto:solTexto_(d.producto,160),
         cantidad:solEntero_(d.cantidad,1,999999,'La cantidad debe ser un número entero mayor que cero.'),
         fechaRequerida:solFecha_(d.fechaRequerida,hoy),cliente:solTexto_(d.cliente,120),nota:solTexto_(d.nota,300,true),
-        creadoPor:usuario,creadoEn:iso,decididoPor:'',decididoEn:'',motivo:'',fechaProgramada:'',prioridad:'',herramienta:'',ordenId:''};
+        creadoPor:usuario,creadoEn:iso,decididoPor:'',decididoEn:'',motivo:'',fechaProgramada:'',prioridad:'',herramienta:'',ordenId:'',cruce:''};
     case 'anular':
       pendiente();permitir(rol==='admin'||(rol==='aux_facturacion'&&a.creadoPor===usuario));
       a.estado='Anulada';break;
@@ -59,6 +59,15 @@ function solAplicar_(rol,usuario,s,accion,d,hoy,iso){
       a.prioridad=d.prioridad===''||d.prioridad==null?'':solEntero_(d.prioridad,1,99,'La prioridad va de 1 a 99.');
       a.herramienta=solTexto_(d.herramienta,30,true);
       a.estado='Programada';break;
+    case 'cruzar': // d.orden = orden que ya existe y es del mismo producto; la cantidad puede ser otra
+      permitir(SOL_DECIDEN_[rol]);pendiente();
+      if(!d.orden)throw new Error('Elige la orden.');
+      a.ordenId=d.orden.id;a.fechaProgramada=d.orden.fecha;a.prioridad='';a.herramienta='';a.cruce='si';
+      a.estado='Programada';break;
+    case 'descruzar': // deshace un cruce equivocado; un pedido que creó su propia orden no se puede descruzar
+      permitir(SOL_DECIDEN_[rol]);
+      if(!a||a.estado!=='Programada'||!a.cruce)throw new Error('Ese pedido no está cruzado con una orden. Actualiza la lista.');
+      a.estado='Pendiente';a.ordenId='';a.fechaProgramada='';a.cruce='';a.decididoPor='';a.decididoEn='';return a;
     default:throw new Error('Acción desconocida.');
   }
   a.decididoPor=usuario;a.decididoEn=iso;
@@ -76,6 +85,8 @@ function solHoja_(){
   var ss=prodRegistro_(),sh=ss.getSheetByName(SOL_HOJA_);
   if(!sh){sh=ss.insertSheet(SOL_HOJA_);sh.getRange(1,1,1,SOL_COLS_.length).setValues([SOL_COLS_]);sh.setFrozenRows(1);
     sh.getRange(1,1,sh.getMaxRows(),SOL_COLS_.length).setNumberFormat('@');} // todo como texto
+  // La pestaña ya publicada no tiene el título de la columna nueva.
+  else if(!sh.getRange(1,SOL_COLS_.length,1,1).getDisplayValues()[0][0])sh.getRange(1,1,1,SOL_COLS_.length).setValues([SOL_COLS_]);
   return sh;
 }
 function solLeer_(){
@@ -150,16 +161,19 @@ function solDecidir_(accion,p){
   var lock=prodLock_();
   try{
     var s=solLeer_().filter(function(x){return x.id===String(p.id||'');})[0];if(!s)throw new Error('No existe la solicitud.');
+    if(accion==='cruzar')p={orden:ordParaCruzar_(s,String(p.ordenId||''))};
     var r=solAplicar_(CURRENT_ROLE_,CURRENT_USER_,s,accion,p,solHoy_(),new Date().toISOString());
     if(accion==='programar'&&SOL_DESTINO_==='erp'){
       r.ordenId=solEscribirErp_(r); // primero la orden: si falla, la solicitud sigue Pendiente
       try{var c=CacheService.getScriptCache();c.remove('prodDatos_n');c.remove('prodErpParaApp_n');c.remove('ordErp_n');}catch(e){}
     }
     solGuardar_(r);
-    try{prodLog_(Utilities.formatDate(new Date(),'America/Bogota','yyyy-MM-dd HH:mm:ss'),[{accion:'solicitud '+accion,orden:r.ordenId||r.numero,antes:'Pendiente',despues:r.estado+(r.motivo?': '+r.motivo:'')}]);}catch(e){}
+    try{prodLog_(Utilities.formatDate(new Date(),'America/Bogota','yyyy-MM-dd HH:mm:ss'),[{accion:'solicitud '+accion,orden:r.ordenId||s.ordenId||r.numero,antes:s.estado,despues:r.estado+(r.motivo?': '+r.motivo:'')}]);}catch(e){}
     return solPublica_(r);
   }finally{lock.releaseLock();}
 }
 function solProgramar(p){return solDecidir_('programar',p);}
 function solRechazar(p){return solDecidir_('rechazar',p);}
 function solAnular(p){return solDecidir_('anular',p);}
+function solCruzar(p){if(!SOL_DECIDEN_[CURRENT_ROLE_])throw new Error('No tienes permiso para esta acción.');return solDecidir_('cruzar',p);}
+function solDescruzar(p){return solDecidir_('descruzar',p);}

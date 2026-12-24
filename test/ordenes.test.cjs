@@ -9,7 +9,7 @@ const PROG=[CAB,fila('E1','24/12/2026','Programada'),fila('E2','23/12/2026','Pro
   fila('E3','23/12/2026','En Proceso',{Hora_Inicio:'7:13:02',Material_Alistado:'TRUE'}),fila('E4','1/12/2026','En Proceso'),
   fila('E5','24/12/2026','Finalizada',{Fecha_Fin:'24/12/2026',Cantidad_Real:'9'}),fila('E6','1/12/2026','Programada'),fila('E7','1/1/2026','Finalizada'),fila('','24/12/2026','Programada')]
 
-function mundo(){
+function mundo(filasExtra=[]){
   const ahora=Date.now(),eventos=[],registro={}
   const app=(id,extra)=>({id,numero:'OE-'+id,estado:'Programada',material:'Pendiente',producto:'P '+id,codigo:'1',plan:10,creadoEn:new Date(ahora).toISOString(),actualizadoEn:new Date(ahora).toISOString(),...extra})
   let ordenes=[app('1'),app('2',{material:'Listo'}),app('3',{estado:'En proceso'}),app('4',{estado:'En calidad',hechas:10}),
@@ -18,7 +18,7 @@ function mundo(){
   const hoja=filas=>({getLastRow:()=>filas.length,getLastColumn:()=>filas[0].length,getMaxRows:()=>1000,setFrozenRows(){},
     getRange(f,c,nf=1,nc=1){const r={getDisplayValues:()=>Array.from({length:nf},(_,i)=>Array.from({length:nc},(_,j)=>String((filas[f-1+i]||[])[c-1+j]??''))),
       setValues(v){v.forEach((x,i)=>x.forEach((y,j)=>{(filas[f-1+i]=filas[f-1+i]||[])[c-1+j]=y}));return r},setNumberFormat:()=>r};return r}})
-  const erp={PROGRAMACION:hoja(PROG),PARADAS:hoja(PARADAS),REFERENCIAS:hoja([['ID_Ref','Nombre_Producto'],['300','ACEITE A']])}
+  const erp={PROGRAMACION:hoja(PROG.concat(filasExtra).map(r=>r.slice())),PARADAS:hoja(PARADAS),REFERENCIAS:hoja([['ID_Ref','Nombre_Producto'],['300','ACEITE A']])}
   const ctx={RPC_FUNCS_:{},RPC_MODULE_:{},CURRENT_USER_:'',CURRENT_ROLE_:'',CURRENT_MODULES_:[],PROD_ERP_ID_:'erp',PLANTA_HERRAMIENTAS_:['FILTRO'],
     prodRegistro_:()=>({getSheetByName:k=>registro[k],insertSheet:k=>(registro[k]=hoja([[]]),registro[k])}),prodLock_:()=>({releaseLock(){}}),prodCacheGet_:()=>null,prodCachePut_(){},prodLog_(){},
     SpreadsheetApp:{flush(){},openById:()=>({getSheetByName:k=>erp[k]})},Utilities:{formatDate:()=>'2026-12-24',getUuid:()=>'u'},CacheService:{getScriptCache:()=>({remove(){}})}}
@@ -29,7 +29,7 @@ function mundo(){
   const como=(usuario,rol,modulos=['produccion'])=>{ctx.CURRENT_USER_=usuario;ctx.CURRENT_ROLE_=rol;ctx.CURRENT_MODULES_=modulos;return ctx}
   // Los datos que vuelven de vm se normalizan para compararlos.
   const inicio=()=>JSON.parse(JSON.stringify(ctx.ordInicio()))
-  return {ctx,como,inicio,eventos,ordenes:()=>ordenes,registro}
+  return {ctx,como,inicio,eventos,ordenes:()=>ordenes,registro,erp}
 }
 function pedir(m,id,producto='300'){m.como('aux','aux_facturacion');return m.ctx.solCrear({id,codigo:producto,cantidad:5,fechaRequerida:'2026-12-28',cliente:'Cliente '+id})}
 // Deja un pedido programado apuntando a una orden dada.
@@ -51,8 +51,8 @@ test('el pedido muestra la etapa de su orden, venga de ERP_PLANTA o de la app',(
   assert.equal(p['SP-0001'].orden.etapa,'terminada');assert.equal(p['SP-0001'].orden.hechas,'9')
   assert.equal(p['SP-0002'].orden.etapa,'calidad');assert.equal(p['SP-0003'].orden,null);assert.equal(p['SP-0004'].orden,null)
   m.como('jefe','jefe_produccion');const j=m.inicio()
-  assert.equal(j.decide,true);assert.equal(j.ordenes.find(o=>o.id==='4').pedido,'SP-0002 · Cliente b');assert.equal(j.solicitudes.length,4)
-  m.como('desp','despachos',['despachos']);assert.equal(m.inicio().ordenes.find(o=>o.id==='4').pedido,'SP-0002 · Cliente b')
+  assert.equal(j.decide,true);assert.equal(j.ordenes.find(o=>o.id==='4').pedido,'SP-0002 · Cliente b (5 und)');assert.equal(j.solicitudes.length,4)
+  m.como('desp','despachos',['despachos']);assert.equal(m.inicio().ordenes.find(o=>o.id==='4').pedido,'SP-0002 · Cliente b (5 und)')
 })
 test('si ERP_PLANTA cambia de columnas, las órdenes de la app se siguen viendo',()=>{
   const m=mundo();m.ctx.ordErp_=()=>{throw new Error('En ERP_PLANTA falta la columna Estatus.')};m.como('j','jefe_produccion');const r=m.inicio()
@@ -72,15 +72,73 @@ test('quién entra y quién cierra',()=>{
   assert.throws(()=>m.como('g','gerencia',['cartera']).ordInicio(),/permiso/)
   const g=m.como('g','gerencia');assert.equal(m.inicio().cierra,false);assert.throws(()=>g.ordCerrarO2({id:'5',o2:'1'}),/consultar/)
   assert.throws(()=>m.como('a','aux_facturacion').ordCerrarO2({id:'5',o2:'1'}),/consultar/)
-  for(const rol of ['envasado','almacenista','calidad','conductor','analyst','viewer']){const c=m.como('x',rol);assert.throws(()=>c.ordInicio(),/permiso/);assert.throws(()=>c.ordCerrarO2({id:'5',o2:'1'}),/permiso/)}
+  const an=m.como('an','analyst');assert.equal(m.inicio().cierra,false);assert.throws(()=>an.ordCerrarO2({id:'5',o2:'1'}),/consultar/) // ve Producción: consulta
+  for(const rol of ['envasado','almacenista','calidad','conductor','viewer']){const c=m.como('x',rol);assert.throws(()=>c.ordInicio(),/permiso/);assert.throws(()=>c.ordCerrarO2({id:'5',o2:'1'}),/permiso/)}
 })
 test('menú: despachos y auxiliar entran a Producción solo a Pedidos y órdenes',()=>{
   const {ctx}=mundo(),cat=[{id:'cartera'},{id:'despachos'},{id:'produccion'}]
   const info=(rol,mods)=>JSON.parse(JSON.stringify(ctx.ordPortalInfo_(rol,mods,{modulos:cat.filter(m=>mods.includes(m.id))},cat)))
-  assert.deepEqual(info('despachos',['despachos']),{modulos:[{id:'despachos'},{id:'produccion'}],soloPedidos:true})
+  assert.deepEqual(info('despachos',['despachos']),{modulos:[{id:'despachos'},{id:'produccion'}],soloPedidos:true,cierraO2:true})
   assert.equal(info('despachos',['despachos','produccion']).soloPedidos,false) // ya la tenía: la ve completa
   assert.equal(info('aux_facturacion',['produccion']).soloPedidos,true)
-  assert.deepEqual(info('gerencia',['cartera']),{modulos:[{id:'cartera'}],soloPedidos:false})
-  assert.equal(info('jefe_produccion',['produccion']).soloPedidos,false)
+  assert.deepEqual(info('gerencia',['cartera']),{modulos:[{id:'cartera'}],soloPedidos:false,cierraO2:false})
+  assert.equal(info('jefe_produccion',['produccion']).soloPedidos,false);assert.equal(info('jefe_produccion',['produccion']).cierraO2,true)
   assert.equal(ctx.RPC_MODULE_.ordInicio,undefined);assert.equal(ctx.RPC_MODULE_.solCrear,'produccion')
+})
+
+// Órdenes activas del mismo producto que el pedido ('ACEITE A'), una terminada y una de otro producto.
+const DEL_PRODUCTO=[fila('A1','24/12/2026','Programada',{ID_Ref:'ACEITE A',Cantidad_Programada:'30'}),
+  fila('A2','24/12/2026','En Proceso',{ID_Ref:'aceite  a ',Cantidad_Programada:'3'}),
+  fila('A3','24/12/2026','Finalizada',{ID_Ref:'ACEITE A',Fecha_Fin:'24/12/2026'})]
+test('el jefe cruza pedidos con una orden que ya existe, con más o menos cantidad, sin tocar ERP_PLANTA',()=>{
+  const m=mundo(DEL_PRODUCTO),a=pedir(m,'a'),b=pedir(m,'b'),filas=m.erp.PROGRAMACION.getLastRow()
+  const c=m.como('jefe','jefe_produccion')
+  const r=c.solCruzar({id:a.id,ordenId:'A1'});assert.equal(r.estado,'Programada');assert.equal(r.ordenId,'A1');assert.equal(r.cruce,'si');assert.equal(r.decididoPor,'jefe')
+  c.solCruzar({id:b.id,ordenId:'A1'}) // la misma orden cubre dos pedidos
+  const orden=m.inicio().ordenes.find(o=>o.id==='A1');assert.equal(orden.pedidas,10);assert.equal(orden.npedidos,2)
+  assert.equal(orden.pedido,'SP-0001 · Cliente a (5 und), SP-0002 · Cliente b (5 und)')
+  assert.equal(m.erp.PROGRAMACION.getLastRow(),filas);assert.equal(m.erp.PROGRAMACION.getRange(filas,1).getDisplayValues()[0][0],'A3')
+  m.como('aux','aux_facturacion');const suyo=m.inicio().solicitudes.find(x=>x.numero==='SP-0001')
+  assert.equal(suyo.orden.etapa,'almacen');assert.equal(suyo.orden.plan,'30');assert.equal(suyo.orden.pedidas,10)
+})
+test('el cruce pide una orden activa del mismo producto y es solo del jefe de producción',()=>{
+  const m=mundo(DEL_PRODUCTO),a=pedir(m,'a')
+  for(const [usuario,rol] of [['aux','aux_facturacion'],['desp','despachos'],['sup','supervisor']])assert.throws(()=>m.como(usuario,rol).solCruzar({id:a.id,ordenId:'A1'}),/permiso/)
+  const c=m.como('jefe','jefe_produccion')
+  for(const ordenId of ['E1','A3','no-existe','',undefined])assert.throws(()=>c.solCruzar({id:a.id,ordenId}),/ya no está activa o es de otro producto/,'orden '+ordenId)
+  c.solCruzar({id:a.id,ordenId:'A2'}) // el nombre coincide aunque cambien espacios o mayúsculas
+  assert.throws(()=>c.solCruzar({id:a.id,ordenId:'A1'}),/ya fue atendida/)
+})
+test('un pedido se cruza con una orden de la app por el código del producto',()=>{
+  const m=mundo(),a=pedir(m,'a');m.ordenes()[2].codigo='300'
+  const c=m.como('jefe','jefe_produccion');assert.equal(c.solCruzar({id:a.id,ordenId:'3'}).ordenId,'3')
+  assert.equal(m.inicio().solicitudes[0].orden.numero,'OE-3')
+})
+test('quitar un cruce devuelve el pedido a Por programar; una orden creada por el pedido no se suelta',()=>{
+  const m=mundo(DEL_PRODUCTO),a=pedir(m,'a'),b=pedir(m,'b');const c=m.como('jefe','jefe_produccion')
+  c.solCruzar({id:a.id,ordenId:'A1'})
+  assert.throws(()=>m.como('aux','aux_facturacion').solDescruzar({id:a.id}),/permiso/)
+  const r=m.como('jefe','jefe_produccion').solDescruzar({id:a.id})
+  assert.equal(r.estado,'Pendiente');assert.equal(r.ordenId,'');assert.equal(r.cruce,'');assert.equal(r.fechaProgramada,'');assert.equal(r.decididoPor,'')
+  assert.equal(m.inicio().ordenes.find(o=>o.id==='A1').pedido,'')
+  enlazar(m,'SP-0002','A1') // como queda un pedido que sí creó su orden: sin marca de cruce
+  assert.throws(()=>c.solDescruzar({id:b.id}),/no está cruzado/)
+})
+test('el auxiliar solo recibe sus pedidos; quien decide los recibe todos',()=>{
+  const m=mundo();pedir(m,'a');m.como('otra','aux_facturacion');m.ctx.solCrear({id:'b',codigo:'300',cantidad:2,fechaRequerida:'2026-12-28',cliente:'Otro'})
+  m.como('aux','aux_facturacion');assert.deepEqual(m.inicio().solicitudes.map(x=>x.creadoPor),['aux'])
+  m.como('jefe','jefe_produccion');assert.equal(m.inicio().solicitudes.length,2)
+})
+test('aviso: cuántas órdenes esperan la O2, para quien puede cerrarlas',()=>{
+  const m=mundo()
+  assert.equal(m.como('desp','despachos',['despachos']).ordPorCerrar(),1)
+  assert.equal(m.como('g','gerencia').ordPorCerrar(),0)
+  assert.throws(()=>m.como('a','viewer').ordPorCerrar(),/permiso/)
+  m.como('desp','despachos',['despachos']).ordCerrarO2({id:'5',o2:'7'});assert.equal(m.ctx.ordPorCerrar(),0)
+})
+test('la pestaña de pedidos ya publicada recibe el título de la columna nueva',()=>{
+  const m=mundo();pedir(m,'a');const hoja=m.registro.APP_SOLICITUDES
+  hoja.getRange(1,19).setValues([['']]) // como la dejó la versión 94
+  m.como('aux','aux_facturacion');pedir(m,'b')
+  assert.equal(hoja.getRange(1,19).getDisplayValues()[0][0],'cruce')
 })

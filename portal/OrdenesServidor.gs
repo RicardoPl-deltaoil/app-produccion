@@ -5,10 +5,10 @@
 //   - ERP_PLANTA › PROGRAMACION (solo lectura): Almacén, Envasado y Terminada. No registra calidad ni O2.
 // Va al FINAL de la lista de archivos del proyecto (después de Código, PlantaServidor y SolicitudesServidor).
 
-var ORD_VEN_={admin:1,control:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1,aux_facturacion:1};
-var ORD_TODAS_={admin:1,control:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1}; // el auxiliar solo ve sus pedidos
+var ORD_VEN_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1,aux_facturacion:1};
+var ORD_TODAS_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1}; // el auxiliar solo ve sus pedidos
 var ORD_CIERRAN_={admin:1,control:1,despachos:1,jefe_produccion:1,supervisor:1};
-var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1};
+var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1,ordPorCerrar:1};
 var ORD_DIAS_CERRADAS_=7;
 var ORD_ERP_DIAS_=7;     // órdenes de ERP_PLANTA "Programada" más viejas que esto no se listan
 var ORD_ERP_GUARDA_=60;  // días de órdenes terminadas que se leen, para el estado de los pedidos
@@ -23,6 +23,7 @@ function ordSoloPedidos_(rol,mods){return rol==='aux_facturacion'||(rol==='despa
 // Menú del portal. Solo agrega la opción Producción al jefe de despachos: no le asigna el módulo ni sus demás datos.
 function ordPortalInfo_(rol,mods,info,catalogo){
   info.soloPedidos=ordSoloPedidos_(rol,mods);
+  info.cierraO2=!!ORD_CIERRAN_[rol]&&ordPuedeVer_(rol,mods); // para avisarle cuántas órdenes esperan la O2
   if(info.soloPedidos&&rol==='despachos')info.modulos=catalogo.filter(function(m){return m.id==='produccion'||mods.indexOf(m.id)>=0;});
   return info;
 }
@@ -69,23 +70,31 @@ function ordDeErp_(prog,paradas){
   });
   return out;
 }
+function ordNorm_(t){return String(t||'').replace(/\s+/g,' ').trim().toUpperCase();}
+// La orden es del mismo producto que el pedido (por código en la app, por nombre en ERP_PLANTA).
+function ordMismoProducto_(o,s){return (!!o.codigo&&o.codigo===s.codigo)||ordNorm_(o.producto)===ordNorm_(s.producto);}
 // Junta los pedidos con su orden y arma la lista de órdenes según el rol.
 function ordArmar_(rol,app,erp,pedidos,ahora,hoy){
   var deApp={},porOrden={};
   app.forEach(function(o){deApp[o.id]=o;if(o.numero)deApp[o.numero]=o;});
   pedidos.forEach(function(s){
     s.orden=null;if(s.estado!=='Programada'||!s.ordenId)return;
-    porOrden[s.ordenId]=s;
-    var a=deApp[s.ordenId];
+    var a=deApp[s.ordenId],k=a?a.id:s.ordenId;
     s.orden=a?ordDeApp_(a):(erp[s.ordenId]||null);
+    (porOrden[k]=porOrden[k]||[]).push(s);
   });
+  // Unidades ya pedidas de cada orden: una misma orden puede cubrir varios pedidos.
+  var pedidas={};
+  Object.keys(porOrden).forEach(function(k){pedidas[k]=porOrden[k].reduce(function(n,s){return n+(Number(s.cantidad)||0);},0);
+    porOrden[k].forEach(function(s){if(s.orden)s.orden.pedidas=pedidas[k];});});
   if(!ORD_TODAS_[rol])return null;
   function dias(n){return new Date(Date.parse(hoy+'T00:00:00Z')-n*86400000).toISOString().slice(0,10);}
   var lim=ahora-ORD_DIAS_CERRADAS_*86400000,desde=dias(ORD_ERP_DIAS_);
   var lista=app.filter(function(o){var e=ordEtapa_(o);return e&&(e!=='cerrada'||Date.parse((o.o2Registro&&o.o2Registro.en)||o.actualizadoEn||o.creadoEn)>lim);}).map(ordDeApp_);
   Object.keys(erp).forEach(function(id){var o=erp[id];
     if(o.etapa!=='terminada'&&(o.estado!=='Programada'||o.fecha>=desde))lista.push(o);});
-  lista.forEach(function(o){var s=porOrden[o.id]||porOrden[o.numero];o.pedido=s?s.numero+' · '+s.cliente:'';});
+  lista.forEach(function(o){var l=porOrden[o.id]||[];o.npedidos=l.length;o.pedidas=pedidas[o.id]||0;
+    o.pedido=l.map(function(s){return s.numero+' · '+s.cliente+' ('+s.cantidad+' und)';}).join(', ');});
   return lista.sort(function(a,b){return String(b.fecha).localeCompare(String(a.fecha))||String(a.numero).localeCompare(String(b.numero));});
 }
 
@@ -114,9 +123,21 @@ function ordInicio(){
   // Para los demás roles los pedidos solo sirven para rotular cada orden con su número y cliente.
   var pedidos=out.solicitudes||solLeer_().map(solPublica_);
   out.ordenes=ordArmar_(rol,plantaLeerRapido_(),erp,pedidos,Date.now(),hoy);
+  // Quien no decide (auxiliar) recibe solo lo que pidió.
+  if(out.solicitudes&&!out.decide)out.solicitudes=out.solicitudes.filter(function(s){return s.creadoPor===out.usuario;});
   out.aviso=aviso;out.hora=new Date().toISOString();
   return out;
 }
+// La orden a la que se quiere cruzar un pedido: debe seguir activa y ser del mismo producto.
+function ordParaCruzar_(s,ordenId){
+  var a=plantaLeerRapido_().filter(function(x){return x.id===ordenId;})[0];
+  var o=a?ordDeApp_(a):ordErp_(solHoy_())[ordenId];
+  if(!o||!o.etapa||o.etapa==='cerrada'||o.etapa==='terminada'||!ordMismoProducto_(o,s))
+    throw new Error('Esa orden ya no está activa o es de otro producto. Actualiza la lista.');
+  return o;
+}
+// Cuántas órdenes esperan la O2: el aviso en el menú y en la pestaña.
+function ordPorCerrar(){return ORD_CIERRAN_[ordRol_()]?plantaLeerRapido_().filter(function(o){return o.estado==='Por O2';}).length:0;}
 function ordCerrarO2(p){
   var rol=ordRol_();p=p||{};
   if(!ORD_CIERRAN_[rol])throw new Error('Tu usuario solo puede consultar.');

@@ -57,6 +57,22 @@ window.orMontar=function(destino){
     [].slice.call(destino.querySelectorAll('script')).forEach(function(o){var n=document.createElement('script');n.textContent=o.textContent;o.parentNode.replaceChild(n,o);});})
   .withFailureHandler(function(e){if(t!==turno)return;nodo=null;destino.innerHTML='<div class="panel">No se pudieron cargar los pedidos y órdenes. Recarga la página.</div>';}).ordUi();
 };})();
+// Aviso de órdenes liberadas por calidad que esperan la O2: un número en el menú Producción y en la pestaña.
+(function(){var n=0,ultima=0;
+function pintar(){[].forEach.call(document.querySelectorAll('#modNav button[data-mod="produccion"],.pd-nav button[data-pt="ped"]'),function(b){
+  var s=b.querySelector('.ds-pill');if(!s){s=document.createElement('span');s.className='ds-pill';s.style.cssText='margin-left:6px;background:#ffee00;color:#1b1b1b';b.appendChild(s);}
+  var t=String(n||'');if(s.textContent!==t)s.textContent=t;s.title=n?'Órdenes liberadas por cerrar: '+n:'';});}
+// Con un número lo pinta tal cual; sin él, se lo pregunta al servidor (como mucho cada 5 s).
+window.orAlerta=function(valor){
+  if(!window.poInfo)n=0;else if(typeof valor==='number')n=valor;
+  pintar();
+  if(typeof valor==='number'||!window.poInfo||!window.poInfo.cierraO2||document.hidden||!window.apiRun||Date.now()-ultima<5000)return;
+  ultima=Date.now();
+  window.apiRun().withSuccessHandler(function(x){n=x;pintar();}).withFailureHandler(function(){}).ordPorCerrar();
+};
+new MutationObserver(function(){window.orAlerta();}).observe(document.body,{attributes:true,attributeFilter:['data-mod']});
+setInterval(function(){window.orAlerta();},60000);
+})();
 </script>
 ''')
 rep('Index.html', "if(listo||pidiendo||document.body.getAttribute('data-mod')!=='produccion'||!window.apiRun)return;\n",
@@ -67,7 +83,7 @@ rep('Index.html', "window.pdReset=function(){", "window.pdReset=function(){if(wi
 
 # Pestaña dentro de Producción
 rep('Produccion.html', '<span class="ds-pill" id="pdPillDq"></span></button>\n',
-    '<span class="ds-pill" id="pdPillDq"></span></button>\n    <button type="button" role="tab" data-pt="ped" aria-selected="false"><i data-ic="list"></i>Pedidos y órdenes</button>\n')
+    '<span class="ds-pill" id="pdPillDq"></span></button>\n    <button type="button" role="tab" data-pt="ped" aria-selected="false"><i data-ic="list"></i>Pedidos y órdenes <span class="ds-pill" id="pdPillPed"></span></button>\n')
 rep('Produccion.html', '<div class="pd-tab" id="pd-vivo" role="tabpanel">',
     '<div class="pd-tab" id="pd-ped" role="tabpanel" hidden></div>\n\n  <div class="pd-tab" id="pd-vivo" role="tabpanel">')
 rep('Produccion.html', "  function pintar(){\n    if(!S.M)return;\n",
@@ -76,7 +92,7 @@ rep('Produccion.html', "  function pintar(){\n    if(!S.M)return;\n",
     "    var ped=S.tab==='ped';$('.pd-top').hidden=ped;\n"
     "    if(ped){marcarNav();$$('.pd-tab').forEach(function(p){p.hidden=p.id!=='pd-ped';});if(window.orMontar)window.orMontar($('#pd-ped'));return;}\n"
     "    if(!S.M)return;\n")
-rep('Produccion.html', "  cargar(false);\n})();", "  if(S.tab==='ped')pintar();\n  cargar(false);\n})();")
+rep('Produccion.html', "  cargar(false);\n})();", "  if(window.orAlerta)window.orAlerta();\n  if(S.tab==='ped')pintar();\n  cargar(false);\n})();")
 
 os.makedirs(dst, exist_ok=True)
 for n, (s, nl) in out.items():

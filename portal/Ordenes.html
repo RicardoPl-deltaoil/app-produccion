@@ -4,17 +4,19 @@
 .or [hidden]{display:none!important}
 .or h2{margin:0 0 10px;font-size:18px;color:#17202a}
 .or .ord{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
-.or .etapas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.or .etapa{font:inherit;text-align:left;background:#fff;border:2px solid #e4e7ec;border-radius:14px;padding:12px;cursor:pointer;color:#17202a;display:grid;gap:2px;min-width:0}
-.or .etapa b{font-size:28px;line-height:1.1}
-.or .etapa span{font-size:13px;font-weight:700}
-.or .etapa small{color:#667085;font-size:12px}
-.or .etapa[aria-pressed="true"]{border-color:#e30613;box-shadow:0 0 0 3px #ffee00}
+.or .etapas{display:flex;gap:2px;flex-wrap:wrap;border-bottom:2px solid #e4e7ec;margin-bottom:12px}
+.or .etapa{font:700 14px "Segoe UI",sans-serif;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;cursor:pointer;color:#667085;display:flex;gap:8px;align-items:center}
+.or .etapa b{min-width:20px;padding:0 6px;border-radius:10px;background:#eef0f4;color:#17202a;font-size:12px;line-height:20px;text-align:center}
+.or .etapa[aria-selected="true"]{color:#17202a;border-bottom-color:#e30613}
+.or .etapa.conaviso{color:#b42318}.or .etapa.conaviso b{background:#e30613;color:#fff}
+.or .aviso{background:#fff5a8;border:1px solid #e6c700;border-radius:12px;padding:12px 14px;font-weight:700;color:#5f3d00}
+.or #orResumen{margin-bottom:10px}
 .or .lista{display:grid;gap:10px}
 .or .o{border:1px solid #e4e7ec;border-radius:12px;padding:12px;display:grid;gap:6px;background:#fff;font-size:13px}
-.or .o.liberada,.or .o.porprogramar{border-left-width:5px}
-.or .o.liberada{border-color:#12b76a}
-.or .o.porprogramar{border-color:#fdb022}
+.or .o.porprogramar{border-color:#fdb022;border-left-width:5px}
+.or .o.liberada{border-color:#e6c700;border-left:6px solid #e30613;background:#fffdf0}
+.or .ya{font-weight:700;color:#175cd3}
+.or .dif{font-weight:700;color:#b54708}
 .or .cab{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between}
 .or .nom{font-size:14px;font-weight:700}
 .or small,.or .gris{color:#667085}
@@ -30,8 +32,11 @@
 .or .det{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:#f9fafb;padding:12px;border-radius:12px}
 .or label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#667085;min-width:0}
 .or .acc label,.or .det label{flex:1 1 150px;max-width:320px}
+.or .det label.largo{flex:1 1 380px;max-width:640px}
+.or .det .ancho{flex-basis:100%}
 .or input,.or select{font:inherit;font-size:16px;font-weight:400;color:#17202a;border:1px solid #d0d5dd;border-radius:10px;padding:9px 10px;background:#fff;width:100%;box-sizing:border-box;min-width:0}
-.or form.nueva{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;align-items:end}
+.or form.nueva{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.or form.nueva .doble{grid-column:span 2}
 .or .ancho{grid-column:1/-1}
 .or .buscar{margin-bottom:10px;max-width:360px}
 .or .btn{font:700 13px "Segoe UI",sans-serif;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;background:#e30613;color:#fff}
@@ -43,18 +48,19 @@
 .or table{width:100%;border-collapse:collapse;font-size:13px}
 .or th{background:#fff5a8;text-align:left;padding:8px;font-size:12px}
 .or td{padding:8px;border-bottom:1px solid #ececec;vertical-align:top}
-@media (max-width:640px){.or .etapas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:900px){.or .o.corta{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);column-gap:28px;align-items:center}}
+@media (max-width:800px){.or form.nueva{grid-template-columns:minmax(0,1fr)}.or form.nueva .doble{grid-column:auto}}
 </style>
 <div class="or" id="orRaiz">
   <div class="err" id="orErr" role="alert"></div>
   <section class="panel" id="orNueva" hidden>
     <h2>Nuevo pedido a producción</h2>
     <form class="nueva" id="orForm" novalidate>
-      <label class="ancho">Producto<input id="orProd" list="orProductos" autocomplete="off" placeholder="Escribe parte del nombre o el código"><datalist id="orProductos"></datalist></label>
+      <label class="doble">Producto<input id="orProd" list="orProductos" autocomplete="off" placeholder="Escribe parte del nombre o el código"><datalist id="orProductos"></datalist></label>
       <label>Cantidad (unidades)<input id="orCant" type="number" min="1" step="1" inputmode="numeric"></label>
       <label>Fecha requerida<input id="orFecha" type="date"></label>
-      <label>Cliente o número de pedido<input id="orCli" maxlength="120"></label>
-      <label class="ancho">Nota (opcional)<input id="orNota" maxlength="300"></label>
+      <label class="doble">Cliente o número de pedido<input id="orCli" maxlength="120"></label>
+      <label class="doble">Nota (opcional)<input id="orNota" maxlength="300"></label>
       <div><button class="btn" id="orEnviar" type="submit">Enviar pedido</button></div>
       <div class="err ancho" id="orFormErr" role="alert"></div>
     </form>
@@ -64,15 +70,13 @@
     <div class="lista" id="orPedidos"></div>
   </section>
   <div class="ord" id="orOrd" hidden>
-    <div class="etapas" id="orEtapas"></div>
     <section class="panel">
-      <h2 id="orTit">Órdenes de producción</h2>
+      <h2>Órdenes de producción</h2>
+      <div class="etapas" id="orEtapas" role="tablist"></div>
       <input class="buscar" id="orBuscar" type="search" placeholder="Buscar producto, orden o cliente" aria-label="Buscar orden">
+      <div id="orResumen"></div>
       <div class="lista" id="orLista"></div>
-    </section>
-    <section class="panel">
-      <h2>Cerradas con O2 en los últimos 7 días</h2>
-      <div class="tw" id="orCerradas"></div>
+      <div class="tw" id="orCerradas" hidden></div>
     </section>
   </div>
   <div class="panel" id="orCargando">Cargando pedidos y órdenes…</div>
@@ -80,8 +84,9 @@
 <script>
 // Vive dentro de Producción: los atributos son data-or-* para no chocar con los clics de esa pantalla.
 (function(){
-  var D=null,filtro='',verTodos=false,pedAb=null,ordAb=null,ocupado=false,turno=0,idNuevo=nuevoId(),productos='';
-  var ETAPAS=[['almacen','Almacén','Pendiente por empaque'],['envasado','Envasado','Por iniciar o en proceso'],['calidad','Calidad','Esperando dictamen'],['liberada','Liberada','Falta la O2']];
+  var D=null,tab='liberada',verTodos=false,pedAb=null,ordAb=null,ocupado=false,turno=0,idNuevo=nuevoId(),productos='';
+  // Pestañas de las órdenes. Las liberadas van primero y abiertas: son las que hay que cerrar.
+  var ETAPAS=[['liberada','Liberadas','Calidad ya las liberó, falta la O2.'],['almacen','Almacén','Pendiente por empaque.'],['envasado','Envasado','Por iniciar o en proceso.'],['calidad','Calidad','Esperando dictamen.'],['cerrada','Cerradas','Cerradas con O2 en los últimos 7 días.']];
   var NOMBRES={almacen:'Almacén',envasado:'Envasado',calidad:'Calidad',liberada:'Liberada',cerrada:'Cerrada',terminada:'Terminada'};
   function $(id){return document.getElementById(id);}
   function nuevoId(){return 'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
@@ -114,6 +119,27 @@
   function insignia(clase,texto){return '<span class="est '+clase+'">'+texto+'</span>';}
   function origen(o){return o.origen==='erp'?'<span class="fuente" title="Orden de ERP_PLANTA: no registra calidad ni O2">ERP_PLANTA</span>':'';}
 
+  /* ---------- Cruce con una orden que ya existe ---------- */
+  function num(v){var n=Number(String(v).replace(/[.,](?=\d{3}(\D|$))/g,'').replace(',','.'));return n>0?n:0;}
+  function norm(t){return String(t||'').replace(/\s+/g,' ').trim().toUpperCase();}
+  function activa(o){return o.etapa!=='cerrada'&&o.etapa!=='terminada';}
+  // Órdenes activas del mismo producto, de cualquier cantidad (el servidor lo vuelve a comprobar).
+  function candidatas(s){return (D.ordenes||[]).filter(function(o){return activa(o)&&((o.codigo&&o.codigo===s.codigo)||norm(o.producto)===norm(s.producto));});}
+  function opcion(o){return o.numero+' · '+o.plan+' und · '+NOMBRES[o.etapa]+(o.fecha?' · '+fecha(o.fecha):'')+(o.pedidas?' · ya tiene '+o.pedidas+' und pedidas':'');}
+  function cruceTexto(s,o){
+    var plan=o?num(o.plan):0;if(!plan)return '';
+    var usado=o.pedidas||0,falta=s.cantidad-Math.max(0,plan-usado);
+    return 'La orden es de '+plan+' und'+(usado?' y ya tiene '+usado+' pedidas':'')+'. Este pedido es de '+s.cantidad+': '+(falta>0?'faltan '+falta+'.':falta<0?'sobran '+(-falta)+'.':'alcanza justo.');
+  }
+  // Si la orden no es de la misma cantidad que lo pedido, se dice.
+  function diferencia(s){
+    var o=s.orden,plan=o?num(o.plan):0;if(!plan)return '';
+    var total=o.pedidas||s.cantidad;
+    if(total>plan)return 'La orden es de '+plan+' und y '+(total>s.cantidad?'sus pedidos suman '+total:(D.decide?'pidieron ':'pediste ')+total)+': faltan '+(total-plan)+'.';
+    return plan!==s.cantidad?'La orden es de '+plan+' und.':'';
+  }
+  function puedeDescruzar(s){return D.decide&&s.estado==='Programada'&&!!s.cruce&&!(s.orden&&!activa(s.orden));}
+
   /* ---------- Pedidos de facturación ---------- */
   function pedido(s){
     var o=s.orden,clase,texto,linea='';
@@ -124,33 +150,48 @@
     else{clase='programada';texto='Programado';linea='No se encuentra la orden en la planta';}
     var t='<article class="o '+(s.estado==='Pendiente'?'porprogramar':'')+'"><div class="cab"><div><div class="nom">'+h(s.producto)+' · '+h(s.cantidad)+' und</div><small>'+h(s.numero)+' · '+h(s.cliente)+' · para el '+fecha(s.fechaRequerida)+' · pidió '+h(s.creadoPor)+'</small></div>'+insignia(clase,texto)+'</div>';
     if(s.nota)t+='<div class="gris">'+h(s.nota)+'</div>';
-    if(s.estado==='Programada')t+='<div>'+(o?origen(o):'')+'<span class="gris">Programado para el '+fecha(s.fechaProgramada)+(s.ordenId?' · orden '+h(o?o.numero:s.ordenId):'')+'</span></div>';
+    if(s.estado==='Programada')t+='<div>'+(o?origen(o):'')+'<span class="gris">'+(s.cruce?'Cruzado con una orden que ya estaba, para el ':'Programado para el ')+fecha(s.fechaProgramada)+(s.ordenId?' · orden '+h(o?o.numero:s.ordenId):'')+'</span></div>';
     if(linea)t+='<div><b>'+h(linea)+'</b></div>';
-    if(s.estado!=='Pendiente')return t+'</article>';
-    if(pedAb&&pedAb.id===s.id)return t+formulario(s)+'</article>';
+    if(s.estado==='Programada'&&diferencia(s))t+='<div class="dif">'+h(diferencia(s))+'</div>';
+    var abierto=pedAb&&pedAb.id===s.id;
+    if(s.estado!=='Pendiente'){
+      if(!puedeDescruzar(s))return t+'</article>';
+      return t+(abierto?formulario(s):'<div class="acc"><button type="button" class="btn g" data-or-acc="descruzar" data-or-id="'+h(s.id)+'">Quitar cruce</button></div>')+'</article>';
+    }
+    var hay=D.decide?candidatas(s).length:0;
+    if(hay)t+='<div class="ya">Ya hay '+(hay===1?'una orden activa':hay+' órdenes activas')+' de este producto.</div>';
+    if(abierto)return t+formulario(s)+'</article>';
     var acc='';
-    if(D.decide)acc+='<button type="button" class="btn" data-or-acc="programar" data-or-id="'+h(s.id)+'">Programar</button><button type="button" class="btn g" data-or-acc="rechazar" data-or-id="'+h(s.id)+'">Rechazar</button>';
-    if(D.pide&&s.creadoPor===D.usuario)acc+='<button type="button" class="btn g" data-or-acc="anular" data-or-id="'+h(s.id)+'">Anular</button>';
+    function boton(a,texto,gris){return '<button type="button" class="btn'+(gris?' g':'')+'" data-or-acc="'+a+'" data-or-id="'+h(s.id)+'">'+texto+'</button>';}
+    if(D.decide)acc+=boton('programar','Programar')+(hay?boton('cruzar','Cruzar con una orden'):'')+boton('rechazar','Rechazar',true);
+    if(D.pide&&s.creadoPor===D.usuario)acc+=boton('anular','Anular',true);
     return t+(acc?'<div class="acc">'+acc+'</div>':'')+'</article>';
   }
   function formulario(s){
-    var a=pedAb.accion,t='<div class="det">';
+    var a=pedAb.accion,t='<div class="det">',nota='';
     if(a==='programar'){
       t+='<label>Fecha de producción<input type="date" id="orPF" min="'+D.hoy+'" value="'+(s.fechaRequerida>=D.hoy?h(s.fechaRequerida):D.hoy)+'"></label>'
         +'<label>Herramienta<select id="orPH"><option value="">Sin definir</option>'+(D.herramientas||[]).map(function(x){return '<option>'+h(x)+'</option>';}).join('')+'</select></label>'
         +'<label>Prioridad<input type="number" id="orPP" min="1" max="99" step="1"></label>'
         +'<button type="button" class="btn" data-or-ok="1">Confirmar programación</button>';
+    }else if(a==='cruzar'){
+      var c=candidatas(s);
+      t+='<label class="largo">Orden que ya existe<select id="orPC">'+c.map(function(o){return '<option value="'+h(o.id)+'">'+h(opcion(o))+'</option>';}).join('')+'</select></label>'
+        +'<button type="button" class="btn" data-or-ok="1">Confirmar cruce</button>';
+      nota='<div class="dif ancho" id="orPD">'+h(cruceTexto(s,c[0]))+'</div>';
     }else if(a==='rechazar'){
       t+='<label>Motivo del rechazo<input id="orPM" maxlength="300"></label><button type="button" class="btn" data-or-ok="1">Confirmar rechazo</button>';
+    }else if(a==='descruzar'){
+      t+='<span>'+h(s.numero)+' vuelve a Por programar. La orden no cambia.</span><button type="button" class="btn" data-or-ok="1">Sí, quitar el cruce</button>';
     }else t+='<span>¿Anular '+h(s.numero)+'?</span><button type="button" class="btn" data-or-ok="1">Sí, anular</button>';
-    return t+'<button type="button" class="btn g" data-or-cerrar="1">Cancelar</button><div class="err" id="orPE" role="alert"></div></div>';
+    return t+'<button type="button" class="btn g" data-or-cerrar="1">Cancelar</button>'+nota+'<div class="err ancho" id="orPE" role="alert"></div></div>';
   }
   // conserva: en la actualización automática no se repinta un formulario que se está llenando.
   function pintarPedidos(conserva){
     var L=D.solicitudes;$('orPed').hidden=!L;if(!L)return;
     var pend=L.filter(function(s){return s.estado==='Pendiente';}).length;
     $('orPedTit').textContent=(D.decide?'Pedidos de facturación':'Mis pedidos')+(pend?' · '+pend+' por programar':'');
-    if(pedAb&&!L.some(function(s){return s.id===pedAb.id&&s.estado==='Pendiente';}))pedAb=null;
+    if(pedAb&&!L.some(function(s){return s.id===pedAb.id&&(pedAb.accion==='descruzar'?puedeDescruzar(s):s.estado==='Pendiente');}))pedAb=null;
     if(conserva&&pedAb&&$('orPE'))return;
     // Primero lo que falta por programar, luego lo que va en planta y al final lo terminado, rechazado o anulado.
     function peso(s){if(s.estado==='Pendiente')return 0;if(s.estado!=='Programada')return 3;var e=s.orden&&s.orden.etapa;return e==='cerrada'||e==='terminada'?2:1;}
@@ -164,8 +205,8 @@
 
   /* ---------- Órdenes por etapa ---------- */
   function orden(o){
-    var t='<article class="o '+o.etapa+'"><div class="cab"><div><div class="nom">'+h(o.producto)+'</div><small>'+h(o.numero)+(o.codigo?' · '+h(o.codigo):'')+' · '+h(o.plan)+' unidades'
-      +(o.fecha?' · '+fecha(o.fecha):'')+(o.lote?' · lote '+h(o.lote):'')+'</small>'+(o.pedido?'<div class="ped">Pedido '+h(o.pedido)+'</div>':'')+'</div>'+insignia(o.etapa,NOMBRES[o.etapa])+'</div><div class="gris">'+origen(o)+h(detalle(o))+'</div>';
+    var t='<article class="o '+(o.etapa==='liberada'?'liberada':'corta')+'"><div class="cab"><div><div class="nom">'+h(o.producto)+'</div><small>'+h(o.numero)+(o.codigo?' · '+h(o.codigo):'')+' · '+h(o.plan)+' unidades'
+      +(o.fecha?' · '+fecha(o.fecha):'')+(o.lote?' · lote '+h(o.lote):'')+'</small>'+(o.pedido?'<div class="ped">'+(o.npedidos>1?'Pedidos ':'Pedido ')+h(o.pedido)+'</div>':'')+'</div>'+insignia(o.etapa,NOMBRES[o.etapa])+'</div><div class="gris">'+origen(o)+h(detalle(o))+'</div>';
     if(o.etapa!=='liberada')return t+'</article>';
     t+='<div class="rev"><div><small>Programadas</small><b>'+h(o.plan)+'</b></div><div><small>Envasadas</small><b>'+h(o.hechas)+'</b></div><div><small>Aprobadas</small><b>'+h(o.aprobadas)+'</b></div><div><small>Rechazadas</small><b>'+h(o.rechazadas)+'</b></div></div>';
     if(o.motivoRechazo)t+='<div>Motivo del rechazo: '+h(o.motivoRechazo)+'</div>';
@@ -177,22 +218,33 @@
     }else t+='<div class="acc"><button type="button" class="btn" data-or-abrir="'+h(o.id)+'">Cerrar con O2</button></div>';
     return t+'</article>';
   }
+  function tabla(c){
+    return '<table><tr><th>Orden</th><th>Producto</th><th>Aprobadas</th><th>O2</th><th>Cerró</th></tr>'+c.map(function(o){
+      return '<tr><td>'+h(o.numero)+'</td><td>'+h(o.producto)+'</td><td>'+h(o.aprobadas)+' de '+h(o.hechas)+'</td><td><b>'+h(o.o2)+'</b></td><td>'+h(o.o2Por)+'<br><small>'+fecha(o.o2En)+'</small></td></tr>';}).join('')+'</table>';
+  }
   function pintarOrdenes(conserva){
     $('orOrd').hidden=!D.ordenes;if(!D.ordenes)return;
-    var activas=D.ordenes.filter(function(o){return o.etapa!=='cerrada'&&o.etapa!=='terminada';});
-    $('orEtapas').innerHTML=ETAPAS.map(function(e){var n=activas.filter(function(o){return o.etapa===e[0];}).length;
-      return '<button type="button" class="etapa" data-or-e="'+e[0]+'" aria-pressed="'+(filtro===e[0])+'"><b>'+n+'</b><span>'+e[1]+'</span><small>'+e[2]+'</small></button>';}).join('');
-    // Lo que se puede cerrar va primero.
-    var peso={liberada:0,calidad:1,envasado:2,almacen:3},q=$('orBuscar').value.trim().toLowerCase();
-    var ver=activas.filter(function(o){return (!filtro||o.etapa===filtro)&&(!q||(o.producto+' '+o.numero+' '+o.codigo+' '+o.pedido).toLowerCase().indexOf(q)>=0);})
-      .sort(function(a,b){return peso[a.etapa]-peso[b.etapa];});
-    $('orTit').textContent='Órdenes de producción · '+ver.length+(filtro||q?' de '+activas.length:' activas');
+    var q=$('orBuscar').value.trim().toLowerCase(),enCerradas=tab==='cerrada';
+    function coincide(o){return (o.producto+' '+o.numero+' '+o.codigo+' '+o.pedido+' '+o.o2).toLowerCase().indexOf(q)>=0;}
+    var activas=D.ordenes.filter(activa);
+    var cerradas=D.ordenes.filter(function(o){return o.etapa==='cerrada';}).sort(function(a,b){return String(b.o2En).localeCompare(String(a.o2En));});
+    function cuantas(e){return e==='cerrada'?cerradas.length:activas.filter(function(o){return o.etapa===e;}).length;}
+    var liberadas=cuantas('liberada');
+    if(D.cierra&&window.orAlerta)window.orAlerta(liberadas);
+    $('orEtapas').innerHTML=ETAPAS.map(function(e){var n=cuantas(e[0]);
+      return '<button type="button" role="tab" class="etapa'+(e[0]==='liberada'&&n?' conaviso':'')+'" data-or-e="'+e[0]+'" aria-selected="'+(tab===e[0])+'">'+e[1]+'<b>'+n+'</b></button>';}).join('');
+    // Al buscar se miran todas las etapas, para encontrar un pedido sin saber dónde va.
+    var ver=enCerradas?[]:activas.filter(function(o){return q?coincide(o):o.etapa===tab;});
+    var cer=enCerradas?cerradas.filter(function(o){return !q||coincide(o);}):[];
+    var resumen='<small>'+ETAPAS.filter(function(e){return e[0]===tab;})[0][2]+'</small>';
+    if(q&&!enCerradas)resumen='<small>'+ver.length+' '+(ver.length===1?'coincide':'coinciden')+', buscando en todas las etapas.</small>';
+    else if(tab==='liberada'&&liberadas)resumen='<div class="aviso" role="alert">⚠ Calidad liberó '+(liberadas===1?'1 orden':liberadas+' órdenes')+(D.cierra?'. Falta que '+(liberadas===1?'la cierres':'las cierres')+' con la O2.':' que '+(liberadas===1?'espera':'esperan')+' la O2.')+'</div>';
+    $('orResumen').innerHTML=resumen;
+    $('orLista').hidden=enCerradas;$('orCerradas').hidden=!enCerradas;
     // Mientras se escribe la O2 no se repinta la lista, para no quitar el foco ni el teclado.
     var escribiendo=conserva&&ordAb&&$('orO2')&&document.activeElement===$('orO2')&&ver.some(function(o){return o.id===ordAb.id;});
-    if(!escribiendo)$('orLista').innerHTML=ver.length?ver.map(orden).join(''):'<small>No hay órdenes '+(filtro||q?'con ese filtro.':'activas.')+'</small>';
-    var c=D.ordenes.filter(function(o){return o.etapa==='cerrada';}).sort(function(a,b){return String(b.o2En).localeCompare(String(a.o2En));});
-    $('orCerradas').innerHTML=c.length?'<table><tr><th>Orden</th><th>Producto</th><th>Aprobadas</th><th>O2</th><th>Cerró</th></tr>'+c.map(function(o){
-      return '<tr><td>'+h(o.numero)+'</td><td>'+h(o.producto)+'</td><td>'+h(o.aprobadas)+' de '+h(o.hechas)+'</td><td><b>'+h(o.o2)+'</b></td><td>'+h(o.o2Por)+'<br><small>'+fecha(o.o2En)+'</small></td></tr>';}).join('')+'</table>':'<small>Ninguna todavía.</small>';
+    if(!escribiendo)$('orLista').innerHTML=ver.length?ver.map(orden).join(''):'<small>'+(q?'Ninguna orden coincide.':tab==='liberada'?'No hay órdenes por cerrar.':'No hay órdenes en esta etapa.')+'</small>';
+    $('orCerradas').innerHTML=cer.length?tabla(cer):'<small>'+(q?'Ninguna orden coincide.':'Ninguna todavía.')+'</small>';
   }
   function pintar(){
     $('orCargando').hidden=true;
@@ -204,7 +256,7 @@
   /* ---------- Eventos ---------- */
   $('orRaiz').addEventListener('click',function(ev){
     var b=ev.target.closest('button');if(!b||!D||ocupado)return;
-    if(b.hasAttribute('data-or-e')){var e=b.getAttribute('data-or-e');filtro=filtro===e?'':e;pintarOrdenes();}
+    if(b.hasAttribute('data-or-e')){tab=b.getAttribute('data-or-e');$('orBuscar').value='';pintarOrdenes();}
     else if(b.hasAttribute('data-or-abrir')){ordAb={id:b.getAttribute('data-or-abrir'),o2:'',error:''};pintarOrdenes();$('orO2').focus();}
     else if(b.hasAttribute('data-or-cancelar')){ordAb=null;pintarOrdenes();}
     else if(b.hasAttribute('data-or-acc')){pedAb={id:b.getAttribute('data-or-id'),accion:b.getAttribute('data-or-acc')};pintarPedidos();}
@@ -214,10 +266,16 @@
       var a=pedAb.accion,p={id:pedAb.id},texto=b.textContent;
       if(a==='programar'){p.fechaProgramada=$('orPF').value;p.herramienta=$('orPH').value;p.prioridad=$('orPP').value;}
       if(a==='rechazar')p.motivo=$('orPM').value;
+      if(a==='cruzar')p.ordenId=$('orPC').value;
       ocupado=true;b.disabled=true;b.textContent='Guardando…';
-      llamar({programar:'solProgramar',rechazar:'solRechazar',anular:'solAnular'}[a],p,function(){ocupado=false;pedAb=null;cargar();},
+      llamar({programar:'solProgramar',rechazar:'solRechazar',anular:'solAnular',cruzar:'solCruzar',descruzar:'solDescruzar'}[a],p,function(){ocupado=false;pedAb=null;cargar();},
         function(m){ocupado=false;b.disabled=false;b.textContent=texto;if($('orPE'))$('orPE').textContent=m;});
     }
+  });
+  $('orPedidos').addEventListener('change',function(ev){
+    if(!pedAb||ev.target.id!=='orPC')return;
+    var x=D.solicitudes.filter(function(s){return s.id===pedAb.id;})[0];
+    $('orPD').textContent=cruceTexto(x,candidatas(x).filter(function(o){return o.id===ev.target.value;})[0]);
   });
   $('orBuscar').addEventListener('input',function(){if(D&&D.ordenes)pintarOrdenes(false);});
   $('orLista').addEventListener('input',function(ev){if(ordAb&&ev.target.id==='orO2')ordAb.o2=ev.target.value;});
