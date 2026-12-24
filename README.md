@@ -18,7 +18,8 @@ Usa el **mismo usuario y contraseña de la Plataforma Operativa**. Los datos van
 `admin` y `control` actúan como jefe.
 
 ## Flujo
-Orden: Programada → En proceso ⇄ Pausada → En calidad → Cerrada (Anulada solo si estaba Programada).
+Orden: Programada → En proceso ⇄ Pausada → En calidad → Por O2 → Cerrada (Anulada solo si estaba Programada).
+Después de calidad, jefe o supervisor revisan el dictamen y escriben la **O2** (orden subida a SIIGO). Sin O2 la orden no se cierra.
 Empaque: Pendiente → Por aprobar → Listo (el jefe puede devolver a Pendiente).
 
 ## Carpetas
