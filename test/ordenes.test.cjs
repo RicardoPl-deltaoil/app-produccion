@@ -14,7 +14,7 @@ function mundo(filasExtra=[]){
   const app=(id,extra)=>({id,numero:'OE-'+id,estado:'Programada',material:'Pendiente',producto:'P '+id,codigo:'1',plan:10,creadoEn:new Date(ahora).toISOString(),actualizadoEn:new Date(ahora).toISOString(),...extra})
   let ordenes=[app('1'),app('2',{material:'Listo'}),app('3',{estado:'En proceso'}),app('4',{estado:'En calidad',hechas:10}),
     app('5',{estado:'Por O2',hechas:10,aprobadas:8,rechazadas:2,dictamen:{por:'cal',en:new Date(ahora).toISOString()}}),app('6',{estado:'Anulada'}),
-    app('7',{estado:'Cerrada',actualizadoEn:new Date(ahora-30*86400000).toISOString()})]
+    app('7',{estado:'Cerrada',actualizadoEn:new Date(ahora-40*86400000).toISOString()})]
   const hoja=filas=>({getLastRow:()=>filas.length,getLastColumn:()=>filas[0].length,getMaxRows:()=>1000,setFrozenRows(){},
     getRange(f,c,nf=1,nc=1){const r={getDisplayValues:()=>Array.from({length:nf},(_,i)=>Array.from({length:nc},(_,j)=>String((filas[f-1+i]||[])[c-1+j]??''))),
       setValues(v){v.forEach((x,i)=>x.forEach((y,j)=>{(filas[f-1+i]=filas[f-1+i]||[])[c-1+j]=y}));return r},setNumberFormat:()=>r};return r}})
@@ -142,3 +142,27 @@ test('la pestaña de pedidos ya publicada recibe el título de la columna nueva'
   m.como('aux','aux_facturacion');pedir(m,'b')
   assert.equal(hoja.getRange(1,19).getDisplayValues()[0][0],'cruce')
 })
+
+test('cada paso de la orden queda con su hora y las pausas no se cuentan dos veces',()=>{
+  const m=mundo(),h=x=>'2026-12-24T'+x+':00.000Z'
+  Object.assign(m.ordenes()[4],{creadoEn:h('12:00'),material:'Listo',alistado:{por:'alm',en:h('12:25')},inicio:h('13:00'),fin:h('15:00'),
+    pausas:[{inicio:h('13:30'),fin:h('13:50'),motivo:'x'}],agenda:[{inicio:h('13:40'),minutos:20,motivo:'y'},{inicio:h('16:00'),minutos:10,motivo:'fuera'}],
+    dictamen:{por:'cal',en:h('15:40')}})
+  const o=m.como('desp','despachos',['despachos']).ordCerrarO2({id:'5',o2:'1'})
+  assert.deepEqual(JSON.parse(JSON.stringify(o.tiempos)),{programada:h('12:00'),alistado:h('12:25'),inicio:h('13:00'),fin:h('15:00'),pausaMin:30,calidad:h('15:40'),o2:m.ordenes()[4].o2Registro.en})
+})
+test('empaque devuelto no cuenta como alistado',()=>{
+  const {ctx}=mundo(),o={alistado:{en:'2026-12-24T12:00:00.000Z'},material:'Pendiente'}
+  assert.equal(ctx.ordTiempos_(o).alistado,'')
+  assert.equal(ctx.ordTiempos_({...o,material:'Por aprobar'}).alistado,'2026-12-24T12:00:00.000Z')
+})
+test('de ERP_PLANTA solo salen las horas de envasado de las terminadas',()=>{
+  const {ctx}=mundo()
+  const t=ctx.ordDeErp_([CAB,fila('F1','24/12/2026','Finalizada',{Fecha_Fin:'24/12/2026',Hora_Inicio:'7:13:02',Hora_Fin:'8:30:03'}),
+    fila('F2','24/12/2026','Finalizada',{Fecha_Fin:'24/12/2026',Hora_Inicio:'13:00:00',Hora_Fin:'6:30:00'}),
+    fila('P1','24/12/2026','Programada',{Hora_Inicio:'8:16:33',Hora_Fin:'8:16:33',Fecha_Fin:'24/12/2026'})],PARADAS)
+  assert.equal(t.F1.tiempos.inicio,'2026-12-24T12:13:02.000Z');assert.equal(t.F1.tiempos.fin,'2026-12-24T13:30:03.000Z')
+  assert.equal(t.F2.tiempos.inicio,'','empezó otro día: no se sabe cuándo');assert.equal(t.P1.tiempos.fin,'')
+  assert.equal(t.F1.tiempos.calidad+t.F1.tiempos.o2+t.F1.tiempos.programada,'')
+})
+

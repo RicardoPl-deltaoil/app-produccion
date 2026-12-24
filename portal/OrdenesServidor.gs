@@ -9,7 +9,7 @@ var ORD_VEN_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion
 var ORD_TODAS_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1}; // el auxiliar solo ve sus pedidos
 var ORD_CIERRAN_={admin:1,control:1,despachos:1,jefe_produccion:1,supervisor:1};
 var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1,ordPorCerrar:1};
-var ORD_DIAS_CERRADAS_=7;
+var ORD_DIAS_CERRADAS_=30; // días que una orden cerrada queda en la pestaña Cerradas, con sus tiempos
 var ORD_ERP_DIAS_=7;     // órdenes de ERP_PLANTA "Programada" más viejas que esto no se listan
 var ORD_ERP_GUARDA_=60;  // días de órdenes terminadas que se leen, para el estado de los pedidos
 (function(){
@@ -35,9 +35,30 @@ function ordEtapa_(o){
   if(o.estado==='Por O2')return 'liberada';
   return o.estado==='Cerrada'?'cerrada':'';
 }
+// Minutos en pausa durante el envasado: las reportadas y las programadas que cayeron dentro, sin contar dos veces.
+function ordPausaMin_(o,ahora){
+  var ini=Date.parse(o.inicio),fin=o.fin?Date.parse(o.fin):ahora;if(!(fin>ini))return 0;
+  var tramos=(o.pausas||[]).concat(o.pausa?[{inicio:o.pausa.inicio}]:[]).map(function(p){return [Date.parse(p.inicio),p.fin?Date.parse(p.fin):fin];})
+    .concat((o.agenda||[]).map(function(g){var i=Date.parse(g.inicio);return [i,i+g.minutos*60000];}))
+    .map(function(t){return [Math.max(t[0],ini),Math.min(t[1],fin)];}).filter(function(t){return t[1]>t[0];}).sort(function(a,b){return a[0]-b[0];});
+  var total=0,hasta=ini;
+  tramos.forEach(function(t){if(t[1]>hasta){total+=t[1]-Math.max(t[0],hasta);hasta=t[1];}});
+  return Math.round(total/60000);
+}
+// Hora de cada paso de una orden de la app. Vacío: todavía no pasa o no quedó registrado.
+function ordTiempos_(o,ahora){
+  return {programada:o.creadoEn||'',alistado:o.alistado&&o.material!=='Pendiente'?o.alistado.en:'',inicio:o.inicio||'',fin:o.fin||'',
+    pausaMin:o.inicio?ordPausaMin_(o,ahora||Date.now()):0,calidad:o.dictamen?o.dictamen.en:'',o2:o.o2Registro?o.o2Registro.en:''};
+}
+// Fecha 'yyyy-mm-dd' y hora 'h:mm:ss' de ERP_PLANTA (hora de Colombia) → ISO.
+function ordHoraErp_(fecha,hora){
+  var m=String(hora||'').match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);if(!m)return '';
+  var d=new Date(fecha+'T'+('0'+m[1]).slice(-2)+':'+m[2]+':'+(m[3]||'00')+'-05:00');
+  return isNaN(d.getTime())?'':d.toISOString();
+}
 function ordDeApp_(o){
   var d=o.dictamen||{};
-  return {origen:'app',id:o.id,numero:o.numero,etapa:ordEtapa_(o),estado:o.estado,material:o.material,codigo:o.codigo||'',producto:o.producto,plan:o.plan,
+  return {tiempos:ordTiempos_(o),origen:'app',id:o.id,numero:o.numero,etapa:ordEtapa_(o),estado:o.estado,material:o.material,codigo:o.codigo||'',producto:o.producto,plan:o.plan,
     fecha:o.fechaProgramada||String(o.creadoEn||'').slice(0,10),lote:o.lote||'',inicio:o.inicio||'',fin:o.fin||'',pausa:o.pausa?o.pausa.motivo:'',
     hechas:o.hechas==null?'':o.hechas,aprobadas:o.aprobadas==null?'':o.aprobadas,rechazadas:o.rechazadas==null?'':o.rechazadas,
     motivoRechazo:o.motivoRechazo||'',notaCierre:o.notaCierre||'',calidadPor:d.por||'',calidadEn:d.en||'',
@@ -64,7 +85,9 @@ function ordDeErp_(prog,paradas){
     var etapa=est==='finalizada'?'terminada':est==='en proceso'?'envasado':est==='programada'?(alistado?'envasado':'almacen'):'';
     if(!etapa)return;
     var pausa=est==='en proceso'?(pausas[id]||''):'';
-    out[id]={origen:'erp',id:id,numero:id,etapa:etapa,estado:est==='en proceso'?(pausa?'Pausada':'En proceso'):v[4],material:alistado?'Listo':'Pendiente',
+    // ERP_PLANTA solo deja la hora de envasado de las terminadas; no guarda programación, calidad ni O2.
+    var fin=etapa==='terminada'?ordHoraErp_(ordFecha_(v[9]),v[6]):'',ini=fin?ordHoraErp_(ordFecha_(v[9]),v[5]):'';
+    out[id]={tiempos:{programada:'',alistado:'',inicio:ini&&ini<=fin?ini:'',fin:fin,pausaMin:0,calidad:'',o2:''},origen:'erp',id:id,numero:id,etapa:etapa,estado:est==='en proceso'?(pausa?'Pausada':'En proceso'):v[4],material:alistado?'Listo':'Pendiente',
       codigo:'',producto:v[2],plan:v[3],fecha:ordFecha_(v[1]),lote:v[8],inicio:v[5],fin:etapa==='terminada'?ordFecha_(v[9]):'',hora:etapa==='terminada'?v[6]:'',
       hechas:v[7],pausa:pausa};
   });

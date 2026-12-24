@@ -48,6 +48,11 @@
 .or table{width:100%;border-collapse:collapse;font-size:13px}
 .or th{background:#fff5a8;text-align:left;padding:8px;font-size:12px}
 .or td{padding:8px;border-bottom:1px solid #ececec;vertical-align:top}
+.or ol.tiempos{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.or ol.tiempos li{flex:1 1 130px;display:grid;align-content:start;gap:2px;border-top:3px solid #12b76a;padding-top:6px}
+.or ol.tiempos li.falta{border-top-color:#e4e7ec;color:#667085}
+.or ol.tiempos b{font-size:13px}
+.or .cerro{border:1px solid #6ce9a6;background:#f6fef9;border-radius:12px;padding:12px;display:grid;gap:10px;margin-bottom:12px}
 @media (min-width:900px){.or .o.corta{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);column-gap:28px;align-items:center}}
 @media (max-width:800px){.or form.nueva{grid-template-columns:minmax(0,1fr)}.or form.nueva .doble{grid-column:auto}}
 </style>
@@ -72,6 +77,7 @@
   <div class="ord" id="orOrd" hidden>
     <section class="panel">
       <h2>Órdenes de producción</h2>
+      <div id="orRecien"></div>
       <div class="etapas" id="orEtapas" role="tablist"></div>
       <input class="buscar" id="orBuscar" type="search" placeholder="Buscar producto, orden o cliente" aria-label="Buscar orden">
       <div id="orResumen"></div>
@@ -84,9 +90,9 @@
 <script>
 // Vive dentro de Producción: los atributos son data-or-* para no chocar con los clics de esa pantalla.
 (function(){
-  var D=null,tab='liberada',verTodos=false,pedAb=null,ordAb=null,ocupado=false,turno=0,idNuevo=nuevoId(),productos='';
+  var D=null,tab='liberada',verTodos=false,pedAb=null,ordAb=null,recien=null,ocupado=false,turno=0,idNuevo=nuevoId(),productos='';
   // Pestañas de las órdenes. Las liberadas van primero y abiertas: son las que hay que cerrar.
-  var ETAPAS=[['liberada','Liberadas','Calidad ya las liberó, falta la O2.'],['almacen','Almacén','Pendiente por empaque.'],['envasado','Envasado','Por iniciar o en proceso.'],['calidad','Calidad','Esperando dictamen.'],['cerrada','Cerradas','Cerradas con O2 en los últimos 7 días.']];
+  var ETAPAS=[['liberada','Liberadas','Calidad ya las liberó, falta la O2.'],['almacen','Almacén','Pendiente por empaque.'],['envasado','Envasado','Por iniciar o en proceso.'],['calidad','Calidad','Esperando dictamen.'],['cerrada','Cerradas','Cerradas con O2 en los últimos 30 días, con lo que tardó cada paso.']];
   var NOMBRES={almacen:'Almacén',envasado:'Envasado',calidad:'Calidad',liberada:'Liberada',cerrada:'Cerrada',terminada:'Terminada'};
   function $(id){return document.getElementById(id);}
   function nuevoId(){return 'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
@@ -115,6 +121,45 @@
     if(o.etapa==='liberada')return 'Calidad dictaminó el '+fecha(o.calidadEn)+' ('+o.calidadPor+'): '+o.aprobadas+' aprobadas de '+o.hechas;
     if(o.etapa==='cerrada')return o.aprobadas+' aprobadas de '+o.hechas+' · O2 '+o.o2;
     return 'Envasado terminado'+(o.fin?' el '+fecha(o.fin):'')+(o.hechas?' con '+o.hechas+' unidades':'');
+  }
+  /* ---------- Tiempos de cada paso ---------- */
+  function dura(a,b){
+    var m=Math.round((Date.parse(b)-Date.parse(a))/60000);if(!(m>=0))return '';
+    var d=Math.floor(m/1440),hh=Math.floor(m%1440/60),mm=m%60;
+    return d?d+' d'+(hh?' '+hh+' h':''):hh?hh+' h'+(mm?' '+mm+' min':''):mm+' min';
+  }
+  // Solo la hora cuando es el mismo día que la referencia.
+  function hora(v,ref){
+    var f=fecha(v),dia=f.split(',')[0];
+    return ref&&fecha(ref).split(',')[0]===dia?f.slice(dia.length+1).trim():f;
+  }
+  // pasos: [nombre, hora, nota]. Sin hora: "Sin registro" si un paso posterior ya pasó, si no "Pendiente".
+  function cronologia(pasos){
+    return '<ol class="tiempos">'+pasos.map(function(p,i){
+      var luego=pasos.slice(i+1).some(function(x){return x[1];});
+      return '<li class="'+(p[1]?'':'falta')+'"><small>'+p[0]+'</small><b>'+(p[1]?fecha(p[1]):luego?'Sin registro':'Pendiente')+'</b>'+(p[2]?'<small>'+h(p[2])+'</small>':'')+'</li>';}).join('')+'</ol>';
+  }
+  function envasado(t){return t.inicio&&t.fin?dura(t.inicio,t.fin)+(t.pausaMin?' ('+t.pausaMin+' min en pausa)':''):'';}
+  function pasosOrden(o){
+    var t=o.tiempos||{};
+    return [['Programada',t.programada,''],
+      ['Material alistado',t.alistado,t.alistado&&t.programada?'Almacén tardó '+dura(t.programada,t.alistado):''],
+      ['Envasado terminado',t.fin,envasado(t)?'Empezó '+hora(t.inicio,t.fin)+', duró '+envasado(t):''],
+      ['Liberada por calidad',t.calidad,t.calidad&&t.fin?dura(t.fin,t.calidad)+' en calidad':''],
+      ['Cerrada con O2',t.o2,t.o2&&t.calidad?dura(t.calidad,t.o2)+' después de liberada':'']];
+  }
+  // Las horas de un pedido, desde que se montó. Cada paso dice cuánto pasó desde el anterior.
+  function pasosPedido(s){
+    var o=s.orden,t=(o&&o.tiempos)||{};
+    var pasos=[['Pedido',s.creadoEn]];
+    if(s.estado==='Rechazada'||s.estado==='Anulada')pasos.push([s.estado==='Rechazada'?'Rechazado':'Anulado',s.decididoEn]);
+    else{
+      pasos.push([s.cruce?'Cruzado':'Programado',s.estado==='Programada'?s.decididoEn:''],['Envasado terminado',t.fin]);
+      if(!o||o.origen!=='erp')pasos.push(['Liberado por calidad',t.calidad],['O2',t.o2]);
+    }
+    var antes='';
+    pasos.forEach(function(p){var d=p[1]&&antes?dura(antes,p[1]):'';p[2]=d&&d!=='0 min'?'+'+d:'';if(p[1])antes=p[1];});
+    return pasos;
   }
   function insignia(clase,texto){return '<span class="est '+clase+'">'+texto+'</span>';}
   function origen(o){return o.origen==='erp'?'<span class="fuente" title="Orden de ERP_PLANTA: no registra calidad ni O2">ERP_PLANTA</span>':'';}
@@ -153,6 +198,12 @@
     if(s.estado==='Programada')t+='<div>'+(o?origen(o):'')+'<span class="gris">'+(s.cruce?'Cruzado con una orden que ya estaba, para el ':'Programado para el ')+fecha(s.fechaProgramada)+(s.ordenId?' · orden '+h(o?o.numero:s.ordenId):'')+'</span></div>';
     if(linea)t+='<div><b>'+h(linea)+'</b></div>';
     if(s.estado==='Programada'&&diferencia(s))t+='<div class="dif">'+h(diferencia(s))+'</div>';
+    // Las horas: en lo que falta por programar solo le sirven a quien pidió.
+    if(!(D.decide&&s.estado==='Pendiente')){
+      t+=cronologia(pasosPedido(s));
+      if(o&&o.tiempos&&o.tiempos.o2)t+='<div><b>Desde el pedido hasta la O2: '+dura(s.creadoEn,o.tiempos.o2)+'</b></div>';
+      if(o&&o.origen==='erp')t+='<small>Las órdenes de ERP_PLANTA todavía no registran calidad ni O2.</small>';
+    }
     var abierto=pedAb&&pedAb.id===s.id;
     if(s.estado!=='Pendiente'){
       if(!puedeDescruzar(s))return t+'</article>';
@@ -218,9 +269,25 @@
     }else t+='<div class="acc"><button type="button" class="btn" data-or-abrir="'+h(o.id)+'">Cerrar con O2</button></div>';
     return t+'</article>';
   }
+  // Registro de las cerradas: cuánto tardó cada paso y a qué hora terminó.
   function tabla(c){
-    return '<table><tr><th>Orden</th><th>Producto</th><th>Aprobadas</th><th>O2</th><th>Cerró</th></tr>'+c.map(function(o){
-      return '<tr><td>'+h(o.numero)+'</td><td>'+h(o.producto)+'</td><td>'+h(o.aprobadas)+' de '+h(o.hechas)+'</td><td><b>'+h(o.o2)+'</b></td><td>'+h(o.o2Por)+'<br><small>'+fecha(o.o2En)+'</small></td></tr>';}).join('')+'</table>';
+    function celda(valor,nota){return '<td>'+(valor||'<span class="gris">sin registro</span>')+(nota?'<br><small>'+nota+'</small>':'')+'</td>';}
+    return '<table><tr><th>Orden</th><th>O2</th><th>Programada</th><th>Almacén</th><th>Envasado</th><th>Calidad</th><th>Por O2</th><th>Total</th></tr>'+c.map(function(o){
+      var t=o.tiempos||{};
+      return '<tr><td><b>'+h(o.numero)+'</b><br>'+h(o.producto)+'<br><small>'+h(o.aprobadas)+' de '+h(o.hechas)+' aprobadas</small></td>'
+        +'<td><b>'+h(o.o2)+'</b><br><small>'+h(o.o2Por)+'</small></td>'
+        +celda(fecha(t.programada))
+        +celda(t.alistado?dura(t.programada,t.alistado):'',t.alistado?'listo '+hora(t.alistado,t.programada):'')
+        +celda(t.inicio&&t.fin?dura(t.inicio,t.fin):'',t.inicio&&t.fin?hora(t.inicio,t.programada)+' a '+hora(t.fin,t.inicio)+(t.pausaMin?' · '+t.pausaMin+' min en pausa':''):'')
+        +celda(t.calidad&&t.fin?dura(t.fin,t.calidad):'',t.calidad?'liberó '+hora(t.calidad,t.fin):'')
+        +celda(t.o2&&t.calidad?dura(t.calidad,t.o2):'',t.o2?'cerrada '+hora(t.o2,t.calidad):'')
+        +celda(t.o2&&t.programada?'<b>'+dura(t.programada,t.o2)+'</b>':'')+'</tr>';}).join('')+'</table>';
+  }
+  // Lo que se muestra al cerrar una orden.
+  function resumenCierre(o){
+    var t=o.tiempos||{};
+    return '<div class="cerro" role="status"><div class="cab"><div class="nom">✓ '+h(o.numero)+' · '+h(o.producto)+', cerrada con la O2 '+h(o.o2)+'</div><button type="button" class="btn g" data-or-listo="1">Entendido</button></div>'
+      +cronologia(pasosOrden(o))+(t.programada&&t.o2?'<div><b>Total desde que se programó: '+dura(t.programada,t.o2)+'</b></div>':'')+'</div>';
   }
   function pintarOrdenes(conserva){
     $('orOrd').hidden=!D.ordenes;if(!D.ordenes)return;
@@ -231,6 +298,7 @@
     function cuantas(e){return e==='cerrada'?cerradas.length:activas.filter(function(o){return o.etapa===e;}).length;}
     var liberadas=cuantas('liberada');
     if(D.cierra&&window.orAlerta)window.orAlerta(liberadas);
+    $('orRecien').innerHTML=recien?resumenCierre(recien):'';
     $('orEtapas').innerHTML=ETAPAS.map(function(e){var n=cuantas(e[0]);
       return '<button type="button" role="tab" class="etapa'+(e[0]==='liberada'&&n?' conaviso':'')+'" data-or-e="'+e[0]+'" aria-selected="'+(tab===e[0])+'">'+e[1]+'<b>'+n+'</b></button>';}).join('');
     // Al buscar se miran todas las etapas, para encontrar un pedido sin saber dónde va.
@@ -259,6 +327,7 @@
     if(b.hasAttribute('data-or-e')){tab=b.getAttribute('data-or-e');$('orBuscar').value='';pintarOrdenes();}
     else if(b.hasAttribute('data-or-abrir')){ordAb={id:b.getAttribute('data-or-abrir'),o2:'',error:''};pintarOrdenes();$('orO2').focus();}
     else if(b.hasAttribute('data-or-cancelar')){ordAb=null;pintarOrdenes();}
+    else if(b.hasAttribute('data-or-listo')){recien=null;pintarOrdenes();}
     else if(b.hasAttribute('data-or-acc')){pedAb={id:b.getAttribute('data-or-id'),accion:b.getAttribute('data-or-acc')};pintarPedidos();}
     else if(b.hasAttribute('data-or-cerrar')){pedAb=null;pintarPedidos();}
     else if(b.hasAttribute('data-or-todos')){verTodos=!verTodos;pintarPedidos();}
@@ -283,7 +352,8 @@
     ev.preventDefault();if(ocupado||!ordAb)return;
     var o2=$('orO2').value.trim();if(!o2){$('orOE').textContent='Escribe la O2.';return;}
     var b=ev.target.querySelector('[type=submit]');ocupado=true;b.disabled=true;b.textContent='Cerrando…';
-    llamar('ordCerrarO2',{id:ordAb.id,o2:o2},function(){ocupado=false;ordAb=null;cargar();},
+    llamar('ordCerrarO2',{id:ordAb.id,o2:o2},function(r){ocupado=false;ordAb=null;recien=r;
+        D.ordenes=D.ordenes.map(function(o){return o.id===r.id?Object.assign({},o,r):o;});pintarOrdenes();$('orRecien').scrollIntoView({block:'nearest'});cargar();},
       function(m){ocupado=false;b.disabled=false;b.textContent='Cerrar orden';ordAb.error=m;if($('orOE'))$('orOE').textContent=m;});
   });
   $('orForm').addEventListener('submit',function(ev){

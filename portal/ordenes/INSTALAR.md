@@ -18,6 +18,11 @@ hay en el menú Producción y en la pestaña "Pedidos y órdenes".
 ERP_PLANTA: solo se anota en APP_SOLICITUDES (PRODUCCION_PORTAL_REGISTRO), que gana sola la columna `cruce`.
 Un cruce equivocado se deshace con "Quitar cruce".
 
+**Tiempos.** Al cerrar con O2 sale el resumen de la orden (programada, material alistado, envasado, calidad,
+O2) y cuánto tardó cada paso. La pestaña Cerradas guarda ese registro 30 días, y cada pedido muestra sus horas
+desde que se montó. Son horas de reloj: cuentan noches y descansos. No hace falta crear columnas: salen de las
+horas que la app ya guarda.
+
 Las órdenes de la app pasan por Almacén, Envasado, Calidad y Liberada. Las de ERP_PLANTA solo por Almacén,
 Envasado y Terminada, porque allí no se registra calidad ni O2. Las de ERP_PLANTA que siguen "Programada"
 con fecha de hace más de 7 días no se listan.
