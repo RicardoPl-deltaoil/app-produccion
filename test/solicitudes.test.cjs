@@ -26,7 +26,7 @@ function mundo() {
     RPC_FUNCS_: {}, RPC_MODULE_: {}, PROD_ERP_ID_: 'erp', PLANTA_HERRAMIENTAS_: ['FILTRO'], CURRENT_ROLE_: '', CURRENT_USER_: '',
     prodRegistro_: () => ({ getSheetByName: (k) => registro[k], insertSheet: (k) => (registro[k] = hoja([])) }),
     prodLock_: () => ({ releaseLock() {} }), prodCacheGet_: () => null, prodCachePut_() {}, prodLog_() {},
-    CacheService: { getScriptCache: () => ({ remove() {} }) },
+    CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove() {} }) },
     SpreadsheetApp: { flush() {}, openById: () => ({ getSheetByName: (k) => (k === 'PROGRAMACION' ? prog : refs), getSpreadsheetTimeZone: () => 'America/Bogota' }) },
     Utilities: {
       getUuid: () => (++n).toString(16).padStart(8, '0') + '-0000-0000-0000-000000000000',

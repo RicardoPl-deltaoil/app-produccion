@@ -59,6 +59,7 @@
 </style>
 <div class="or" id="orRaiz">
   <div class="err" id="orErr" role="alert"></div>
+  <small id="orEstado" role="status" hidden>Mostrando lo último visto en este equipo. Actualizando…</small>
   <section class="panel" id="orNueva" hidden>
     <h2>Nuevo pedido a producción</h2>
     <form class="nueva" id="orForm" novalidate>
@@ -112,10 +113,26 @@
     var r=window.apiRun().withSuccessHandler(ok).withFailureHandler(function(e){mal(String(e&&e.message||e).replace(/^(Error: )+/,''));});
     if(arg===undefined)r[fn]();else r[fn](arg);
   }
-  function cargar(){
-    if(!$('orRaiz')||ocupado)return;var t=++turno;
-    llamar('ordInicio',undefined,function(r){if(t!==turno||ocupado||!$('orRaiz'))return;D=r;$('orErr').textContent=D.aviso||'';pintar();},
-      function(m){if(t!==turno||!$('orRaiz'))return;$('orErr').textContent='No se pudo actualizar: '+m;});
+  // Copia cifrada de lo último visto en este equipo (la misma caché del portal); se borra al cerrar sesión.
+  var copia=window.poLocal&&window.poInfo?JSON.stringify([window.poInfo.usuario,window.poInfo.rol,'ordInicio']):'';
+  var cargando=0,noAntes=0,fallos=0,alDia=false;
+  function recibir(r){
+    D=r;window.orSello=r.sello;$('orErr').textContent=D.aviso||'';$('orEstado').hidden=true;pintar();
+    if(copia)window.poLocal.guardar(copia,r);
+    // La copia diaria al histórico va aparte, para no demorar la pantalla.
+    if(!alDia){alDia=true;llamar('ordAlDia',undefined,function(){},function(){});}
+  }
+  function fallo(m){
+    noAntes=Date.now()+Math.min(60000,2000*Math.pow(2,fallos++));
+    if($('orRaiz'))$('orErr').textContent='No se pudo actualizar: '+m;
+  }
+  // Se llama cuando el sello cambió. forzar: después de guardar algo, lo que venga en camino ya es viejo.
+  function cargar(forzar){
+    if(!$('orRaiz')||ocupado)return;
+    if(!forzar&&(Date.now()-cargando<60000||Date.now()<noAntes))return; // ya viene en camino, o acaba de fallar
+    var t=++turno;cargando=Date.now();
+    llamar('ordInicio',undefined,function(r){if(t!==turno)return;cargando=0;fallos=0;if(!ocupado&&$('orRaiz'))recibir(r);},
+      function(m){if(t!==turno)return;cargando=0;fallo(m);});
   }
   // En qué va una orden, en una frase.
   function detalle(o){
@@ -306,7 +323,6 @@
     var cerradas=D.ordenes.filter(function(o){return o.etapa==='cerrada';}).sort(function(a,b){return String(b.o2En).localeCompare(String(a.o2En));});
     function cuantas(e){return e==='cerrada'?cerradas.length:activas.filter(function(o){return o.etapa===e;}).length;}
     var liberadas=cuantas('liberada');
-    if(D.cierra&&window.orAlerta)window.orAlerta(liberadas);
     $('orRecien').innerHTML=recien?resumenCierre(recien):'';
     $('orEtapas').innerHTML=ETAPAS.map(function(e){var n=cuantas(e[0]);
       return '<button type="button" role="tab" class="etapa'+(e[0]==='liberada'&&n?' conaviso':'')+'" data-or-e="'+e[0]+'" aria-selected="'+(tab===e[0])+'">'+e[1]+'<b>'+n+'</b></button>';}).join('');
@@ -357,7 +373,7 @@
       if(a==='rechazar')p.motivo=$('orPM').value;
       if(a==='cruzar')p.ordenId=$('orPC').value;
       ocupado=true;b.disabled=true;b.textContent='Guardando…';
-      llamar({programar:'solProgramar',rechazar:'solRechazar',anular:'solAnular',cruzar:'solCruzar',descruzar:'solDescruzar'}[a],p,function(){ocupado=false;pedAb=null;cargar();},
+      llamar({programar:'solProgramar',rechazar:'solRechazar',anular:'solAnular',cruzar:'solCruzar',descruzar:'solDescruzar'}[a],p,function(){ocupado=false;pedAb=null;cargar(true);},
         function(m){ocupado=false;b.disabled=false;b.textContent=texto;if($('orPE'))$('orPE').textContent=m;});
     }
   });
@@ -373,7 +389,7 @@
     var o2=$('orO2').value.trim();if(!o2){$('orOE').textContent='Escribe la O2.';return;}
     var b=ev.target.querySelector('[type=submit]');ocupado=true;b.disabled=true;b.textContent='Cerrando…';
     llamar('ordCerrarO2',{id:ordAb.id,o2:o2},function(r){ocupado=false;ordAb=null;recien=r;
-        D.ordenes=D.ordenes.map(function(o){return o.id===r.id?Object.assign({},o,r):o;});pintarOrdenes();$('orRecien').scrollIntoView({block:'nearest'});cargar();},
+        D.ordenes=D.ordenes.map(function(o){return o.id===r.id?Object.assign({},o,r):o;});pintarOrdenes();$('orRecien').scrollIntoView({block:'nearest'});cargar(true);},
       function(m){ocupado=false;b.disabled=false;b.textContent='Cerrar orden';ordAb.error=m;if($('orOE'))$('orOE').textContent=m;});
   });
   $('orForm').addEventListener('submit',function(ev){
@@ -385,11 +401,18 @@
     ocupado=true;var b=$('orEnviar');b.disabled=true;b.textContent='Enviando…';
     var listo=function(){ocupado=false;b.disabled=false;b.textContent='Enviar pedido';};
     llamar('solCrear',{id:idNuevo,codigo:ref[0],cantidad:cant,fechaRequerida:$('orFecha').value,cliente:$('orCli').value,nota:$('orNota').value},
-      function(){listo();idNuevo=nuevoId();$('orForm').reset();cargar();},function(m){listo();$('orFormErr').textContent=m;});
+      function(){listo();idNuevo=nuevoId();$('orForm').reset();cargar(true);},function(m){listo();$('orFormErr').textContent=m;});
   });
   if(window.orTimer)clearInterval(window.orTimer);
-  // Solo actualiza mientras la pantalla se está viendo.
-  window.orTimer=setInterval(function(){var r=$('orRaiz');if(r&&r.offsetParent!==null&&!document.hidden&&window.poInfo)cargar();},15000);
-  window.orCargar=cargar;cargar();
+  // El portal pregunta por cambios cada ~1 s y llama a orCargar solo cuando algo cambió y la pantalla está a la vista.
+  window.orVisible=function(){var r=$('orRaiz');return !!r&&r.offsetParent!==null&&!document.hidden&&!!window.poInfo;};
+  // Cada 5 minutos se relee igual, por lo que se cambie a mano en las hojas.
+  window.orTimer=setInterval(function(){if(window.orVisible())cargar();},300000);
+  window.orSello='';window.orCargar=function(){cargar();};
+  // Al abrir: primero la copia de este equipo y enseguida lo nuevo (que el portal ya venía pidiendo).
+  if(copia)window.poLocal.leer(copia).then(function(v){if(v&&!D&&$('orRaiz')){D=v;pintar();$('orEstado').hidden=false;}});
+  var primera=window.orPrimera;window.orPrimera=null;
+  if(primera){var t0=++turno;cargando=Date.now();primera.then(function(r){if(t0!==turno)return;cargando=0;if(r.error)cargar(true);else if(!ocupado&&$('orRaiz'))recibir(r.v);});}
+  else cargar(true);
 })();
 </script>

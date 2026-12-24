@@ -8,11 +8,12 @@
 var ORD_VEN_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1,aux_facturacion:1};
 var ORD_TODAS_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1}; // el auxiliar solo ve sus pedidos
 var ORD_CIERRAN_={admin:1,control:1,despachos:1,jefe_produccion:1,supervisor:1};
-var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1,ordPorCerrar:1,ordHistorico:1};
+var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1,ordAlertas:1,ordAlDia:1,ordHistorico:1};
 var ORD_DIAS_CERRADAS_=30; // días que la pestaña Cerradas muestra sin pedir fechas; no se borra nada
 var ORD_HIST_MAX_=1000;
 var ORD_ERP_DIAS_=7;     // órdenes de ERP_PLANTA "Programada" más viejas que esto no se listan
 var ORD_ERP_GUARDA_=60;  // días de órdenes terminadas que se leen, para el estado de los pedidos
+var ORD_ERP_CADA_=10;    // segundos: cada cuánto se vuelve a leer ERP_PLANTA mientras alguien está mirando
 (function(){
   if(typeof RPC_FUNCS_==='undefined')return;
   Object.keys(ORD_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;}); // sin módulo: el permiso lo revisa ordRol_
@@ -24,7 +25,9 @@ function ordSoloPedidos_(rol,mods){return rol==='aux_facturacion'||(rol==='despa
 // Menú del portal. Solo agrega la opción Producción al jefe de despachos: no le asigna el módulo ni sus demás datos.
 function ordPortalInfo_(rol,mods,info,catalogo){
   info.soloPedidos=ordSoloPedidos_(rol,mods);
-  info.cierraO2=!!ORD_CIERRAN_[rol]&&ordPuedeVer_(rol,mods); // para avisarle cuántas órdenes esperan la O2
+  info.cierraO2=!!ORD_CIERRAN_[rol]&&ordPuedeVer_(rol,mods); // puede cerrar con la O2
+  info.verOrdenes=ordPuedeVer_(rol,mods); // con la pantalla abierta, el portal le pregunta por cambios
+  info.avisaOrdenes=info.verOrdenes&&!!(info.cierraO2||SOL_DECIDEN_[rol]||SOL_PIDEN_[rol]); // y si algo espera por él, también en otras pantallas
   if(info.soloPedidos&&rol==='despachos')info.modulos=catalogo.filter(function(m){return m.id==='produccion'||mods.indexOf(m.id)>=0;});
   return info;
 }
@@ -127,33 +130,77 @@ function ordArmar_(rol,app,erp,pedidos,ahora,hoy){
 function ordRol_(){if(!ordPuedeVer_(CURRENT_ROLE_,CURRENT_MODULES_))throw new Error('No tienes permiso para ver las órdenes.');return CURRENT_ROLE_;}
 // Pantalla "Pedidos y órdenes" (archivo Ordenes.html).
 function ordUi(){ordRol_();return HtmlService.createHtmlOutputFromFile('Ordenes').getContent();}
-// Lectura de ERP_PLANTA con caché corta. Solo deja las abiertas y las terminadas recientes.
-function ordErp_(hoy){
-  var hit=prodCacheGet_('ordErp');if(hit)return hit;
+// Lee ERP_PLANTA (solo las abiertas y las terminadas recientes), la deja en caché y anota su huella,
+// que cambia solo si cambia lo que se muestra.
+function ordErpLeer_(hoy){
   var ss=SpreadsheetApp.openById(PROD_ERP_ID_);
   function leer(n,cols){var sh=ss.getSheetByName(n);if(!sh)throw new Error('No está la hoja '+n+'.');
     return sh.getRange(1,1,Math.max(1,sh.getLastRow()),Math.min(cols,sh.getLastColumn())).getDisplayValues();}
   var todas=ordDeErp_(leer('PROGRAMACION',19),leer('PARADAS',8)),out={};
   var desde=new Date(Date.parse(hoy+'T00:00:00Z')-ORD_ERP_GUARDA_*86400000).toISOString().slice(0,10);
   Object.keys(todas).forEach(function(id){var o=todas[id];if(o.etapa!=='terminada'||o.fecha>=desde)out[id]=o;});
-  prodCachePut_('ordErp',out,20);return out;
+  var c=CacheService.getScriptCache();prodCachePut_('ordErp',out,600);
+  c.put('ordErpSello',Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,JSON.stringify(out),Utilities.Charset.UTF_8)).slice(0,12),21600);
+  c.put('ordErpFresco','1',ORD_ERP_CADA_);return out;
+}
+function ordErp_(hoy){
+  if(CacheService.getScriptCache().get('ordErpFresco')){var hit=prodCacheGet_('ordErp');if(hit)return hit;}
+  return ordErpLeer_(hoy);
+}
+// ---------- consulta de cambios (el mismo método de la app: un sello en caché) ----------
+// La pantalla pregunta por el sello cada ~1 s y solo relee cuando cambia. El sello junta:
+//   plantaVer_  lo que guardan la app y el portal sobre las órdenes (PlantaServidor);
+//   solVer_     lo que guarda el portal sobre los pedidos;
+//   ERP         la huella de ERP_PLANTA, que la app de siempre escribe sin pasar por aquí.
+function ordErpSello_(){
+  var c=CacheService.getScriptCache(),s=c.get('ordErpSello');
+  if(s&&(c.get('ordErpFresco')||c.get('ordErpLeyendo')))return s; // vigente, o ya la está leyendo otra consulta
+  c.put('ordErpLeyendo','1',15);
+  try{ordErpLeer_(solHoy_());return c.get('ordErpSello')||'-';}
+  catch(e){console.warn('ERP_PLANTA: '+e.message);s=s||'-';c.put('ordErpSello',s,21600);c.put('ordErpFresco','1',ORD_ERP_CADA_);return s;}
+  finally{c.remove('ordErpLeyendo');}
+}
+function ordSello_(){return plantaVer_()+'|'+solVer_()+'|'+ordErpSello_();}
+// La pregunta de la pantalla. No pasa por rpc: solo mira la caché (no lee usuarios ni hojas), para no gastar
+// la cuota diaria de propiedades. El sello no dice nada del negocio: los datos siguen pidiendo permiso.
+function ordVer(token){
+  token=String(token||'');
+  if(!/^[a-f0-9]{64}$/.test(token)||!CacheService.getScriptCache().get('sess_'+token))throw new Error('SESION_EXPIRADA');
+  return ordSello_();
 }
 function ordInicio(){
-  var rol=ordRol_(),hoy=solHoy_(),erp={},aviso='';
-  var out={rol:rol,hoy:hoy,cierra:!!ORD_CIERRAN_[rol],pide:false,decide:false,solicitudes:null};
+  // El sello se toma antes de leer: si algo cambia mientras tanto, la siguiente consulta lo nota.
+  var rol=ordRol_(),sello=ordSello_(),hoy=solHoy_(),erp={},aviso='';
+  var out={sello:sello,rol:rol,hoy:hoy,cierra:!!ORD_CIERRAN_[rol],pide:false,decide:false,solicitudes:null};
   if(SOL_PIDEN_[rol]||SOL_DECIDEN_[rol]){
     var s=solInicio();out.usuario=s.usuario;out.pide=s.pide;out.decide=s.decide;out.solicitudes=s.solicitudes;out.productos=s.productos||null;out.herramientas=s.herramientas||null;
   }
   try{erp=ordErp_(hoy);}catch(e){aviso='No se pudo leer ERP_PLANTA: '+e.message;}
   // Para los demás roles los pedidos solo sirven para rotular cada orden con su número y cliente.
-  var pedidos=out.solicitudes||solLeer_().map(solPublica_);
+  var pedidos=out.solicitudes||solLeerRapido_().map(solPublica_);
   out.ordenes=ordArmar_(rol,plantaLeerRapido_(),erp,pedidos,Date.now(),hoy);
   // Quien no decide (auxiliar) recibe solo lo que pidió.
   if(out.solicitudes&&!out.decide)out.solicitudes=out.solicitudes.filter(function(s){return s.creadoPor===out.usuario;});
   out.aviso=aviso;out.hora=new Date().toISOString();
-  if(typeof histAlDia_==='function'){
-    try{histAlDia_();}catch(e){console.warn('Histórico: '+e.message);}
-    if(ORD_TODAS_[rol])try{out.hojaHistorico=histUrl_();}catch(e){}
+  if(ORD_TODAS_[rol]&&typeof histUrl_==='function')try{out.hojaHistorico=histUrl_();}catch(e){}
+  return out;
+}
+// Copia diaria al histórico. La pantalla la pide después de pintar, para que no demore la primera carga del día.
+function ordAlDia(){ordRol_();if(typeof histAlDia_==='function')histAlDia_();return true;}
+// Lo que espera a quien está conectado, para el número del menú y los avisos, sin traer toda la pantalla.
+function ordAlertas(){
+  var rol=ordRol_(),out={sello:ordSello_(),cerrar:[],programar:[],mios:[]};
+  if(ORD_CIERRAN_[rol])out.cerrar=plantaLeerRapido_().filter(function(o){return o.estado==='Por O2';})
+    .map(function(o){return {id:o.id,texto:o.numero+' · '+o.producto};});
+  if(!SOL_PIDEN_[rol]&&!SOL_DECIDEN_[rol])return out;
+  var pedidos=solLeerRapido_().map(solPublica_);
+  if(SOL_DECIDEN_[rol])out.programar=pedidos.filter(function(s){return s.estado==='Pendiente';})
+    .map(function(s){return {id:s.id,mio:s.creadoPor===CURRENT_USER_,texto:s.numero+' · '+s.producto+' · '+s.cantidad+' und, pidió '+s.creadoPor};});
+  if(SOL_PIDEN_[rol]){
+    var mios=pedidos.filter(function(s){return s.creadoPor===CURRENT_USER_;}),erp={},hoy=solHoy_();
+    try{erp=ordErp_(hoy);}catch(e){}
+    ordArmar_(rol,plantaLeerRapido_(),erp,mios,Date.now(),hoy); // deja en cada pedido su orden
+    out.mios=mios.map(function(s){return {id:s.id,numero:s.numero,estado:s.estado,etapa:s.orden?s.orden.etapa:'',motivo:s.motivo};});
   }
   return out;
 }
@@ -162,7 +209,7 @@ function ordHistorico(p){
   if(!ORD_TODAS_[ordRol_()])throw new Error('No tienes permiso para ver las órdenes.');p=p||{};
   function dia(v){v=String(v||'');if(v&&!/^\d{4}-\d{2}-\d{2}$/.test(v))throw new Error('Revisa las fechas.');return v;}
   var desde=dia(p.desde),hasta=dia(p.hasta),pedidos={};
-  solLeer_().forEach(function(s){if(s.estado==='Programada'&&s.ordenId)(pedidos[s.ordenId]=pedidos[s.ordenId]||[]).push(s.numero+' · '+s.cliente+' ('+s.cantidad+' und)');});
+  solLeerRapido_().forEach(function(s){if(s.estado==='Programada'&&s.ordenId)(pedidos[s.ordenId]=pedidos[s.ordenId]||[]).push(s.numero+' · '+s.cliente+' ('+s.cantidad+' und)');});
   var todas=plantaLeerRapido_();if(plantaErp_())todas=todas.concat(plantaLeerApp_()); // las cerradas antes de pasar a ERP_PLANTA
   var lista=todas.filter(function(o){
     if(o.estado!=='Cerrada'||!o.o2Registro)return false;
@@ -179,8 +226,6 @@ function ordParaCruzar_(s,ordenId){
     throw new Error('Esa orden ya no está activa o es de otro producto. Actualiza la lista.');
   return o;
 }
-// Cuántas órdenes esperan la O2: el aviso en el menú y en la pestaña.
-function ordPorCerrar(){return ORD_CIERRAN_[ordRol_()]?plantaLeerRapido_().filter(function(o){return o.estado==='Por O2';}).length:0;}
 function ordCerrarO2(p){
   var rol=ordRol_();p=p||{};
   if(!ORD_CIERRAN_[rol])throw new Error('Tu usuario solo puede consultar.');

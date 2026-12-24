@@ -12,7 +12,7 @@ var SOL_PIDEN_={aux_facturacion:1,admin:1};
 var SOL_DECIDEN_={jefe_produccion:1,admin:1};
 var SOL_FUNCS_={solCrear:1,solAnular:1,solProgramar:1,solRechazar:1,solCruzar:1,solDescruzar:1};
 // Lo único que puede llamar el auxiliar de facturación.
-var SOL_AUX_FUNCS_={getUserRole:1,getPlataformaInfo:1,getBrand:1,ordUi:1,ordInicio:1,solCrear:1,solAnular:1};
+var SOL_AUX_FUNCS_={getUserRole:1,getPlataformaInfo:1,getBrand:1,ordUi:1,ordInicio:1,ordAlertas:1,ordAlDia:1,solCrear:1,solAnular:1};
 (function(){
   if(typeof RPC_FUNCS_==='undefined')return;
   Object.keys(SOL_FUNCS_).forEach(function(f){RPC_FUNCS_[f]=1;RPC_MODULE_[f]='produccion';});
@@ -95,11 +95,17 @@ function solLeer_(){
     var o={_fila:i+2};SOL_COLS_.forEach(function(c,j){o[c]=r[j];});
     o.cantidad=Number(o.cantidad);if(o.prioridad!=='')o.prioridad=Number(o.prioridad);return o;});
 }
+// Sello de los pedidos: cada guardado lo cambia. Así la pantalla sabe cuándo releer y no abre la hoja si nada cambió.
+function solMarcar_(){var v=Date.now().toString(36)+Math.random().toString(36).slice(2,6);CacheService.getScriptCache().put('solVer',v,21600);return v;}
+function solVer_(){return CacheService.getScriptCache().get('solVer')||solMarcar_();}
+// Para mostrar. Para decidir o numerar se lee siempre la hoja (solLeer_).
+function solLeerRapido_(){var k='solLista_'+solVer_(),x=prodCacheGet_(k);if(!x){x=solLeer_();prodCachePut_(k,x,600);}return x;}
 function solValores_(s){return SOL_COLS_.map(function(c){var v=s[c]==null?'':String(s[c]);return /^[=+\-@]/.test(v)?"'"+v:v;});}
 function solGuardar_(s){
   var sh=solHoja_(),fila=s._fila||sh.getLastRow()+1;
-  sh.getRange(fila,1,1,SOL_COLS_.length).setNumberFormat('@').setValues([solValores_(s)]);
-  SpreadsheetApp.flush();s._fila=fila;
+  try{sh.getRange(fila,1,1,SOL_COLS_.length).setNumberFormat('@').setValues([solValores_(s)]);SpreadsheetApp.flush();}
+  finally{solMarcar_();}
+  s._fila=fila;
 }
 // REFERENCIAS de ERP_PLANTA (solo lectura): [[código, nombre]].
 function solProductos_(){
@@ -115,7 +121,7 @@ function solHoy_(){return Utilities.formatDate(new Date(),'America/Bogota','yyyy
 function solPublica_(s){var o={};SOL_COLS_.forEach(function(c){o[c]=s[c];});return o;}
 function solInicio(){
   var rol=solRol_(),lim=Date.now()-45*86400000;
-  var lista=solLeer_().filter(function(s){return s.estado==='Pendiente'||Date.parse(s.decididoEn||s.creadoEn)>lim;});
+  var lista=solLeerRapido_().filter(function(s){return s.estado==='Pendiente'||Date.parse(s.decididoEn||s.creadoEn)>lim;});
   lista.sort(function(a,b){return String(b.creadoEn).localeCompare(String(a.creadoEn));});
   var out={usuario:CURRENT_USER_,pide:!!SOL_PIDEN_[rol],decide:!!SOL_DECIDEN_[rol],hoy:solHoy_(),solicitudes:lista.slice(0,200).map(solPublica_)};
   if(out.pide)out.productos=solProductos_();
@@ -167,7 +173,7 @@ function solDecidir_(accion,p){
     var r=solAplicar_(CURRENT_ROLE_,CURRENT_USER_,s,accion,p,solHoy_(),new Date().toISOString());
     if(accion==='programar'&&SOL_DESTINO_==='erp'){
       r.ordenId=solEscribirErp_(r); // primero la orden: si falla, la solicitud sigue Pendiente
-      try{var c=CacheService.getScriptCache();c.remove('prodDatos_n');c.remove('prodErpParaApp_n');c.remove('ordErp_n');}catch(e){}
+      try{var c=CacheService.getScriptCache();c.remove('prodDatos_n');c.remove('prodErpParaApp_n');c.remove('ordErp_n');c.remove('ordErpFresco');}catch(e){}
     }
     solGuardar_(r);
     try{prodLog_(Utilities.formatDate(new Date(),'America/Bogota','yyyy-MM-dd HH:mm:ss'),[{accion:'solicitud '+accion,orden:r.ordenId||s.ordenId||r.numero,antes:s.estado,despues:r.estado+(r.motivo?': '+r.motivo:'')}]);}catch(e){}

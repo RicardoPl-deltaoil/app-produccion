@@ -175,14 +175,15 @@ test('histórico: junta la app y ERP_PLANTA sin repetir y solo reescribe lo que 
   const s=m.como('aux','aux_facturacion').solCrear({id:'s1',codigo:'300',cantidad:5,fechaRequerida:'2026-12-28',cliente:'Taller Uno'})
   jefe().solCruzar({id:s.id,ordenId:'A1'})
   env().plantaAccion({id:'A1',accion:'cerrar',k:'z',hechas:5})
-  jefe().ordInicio() // la primera vez del día se llena solo
+  jefe().ordInicio();assert.equal(m.tabla('HISTORICO_ORDENES').length,0,'abrir la pantalla no espera la copia')
+  jefe().ordAlDia() // la primera vez del día se llena solo; la pantalla lo pide después de pintar
   const h=()=>m.tabla('HISTORICO_ORDENES'),uno=id=>m.de('HISTORICO_ORDENES',id,'Orden')[0]
   assert.deepEqual(h().map(r=>r.Orden).sort(),['F0','F1','H1',a.numero].sort())
   assert.equal(uno('F0').Min_envasado,'150');assert.equal(uno('F0').Estado,'Finalizada');assert.equal(uno('F0').Envasadas,'8');assert.equal(uno('H1').Fin_envasado,'')
   assert.equal(uno(a.numero).Origen,'App');assert.match(uno(a.numero).Pedidos,/^SP-0001 · Taller Uno \(5\)$/);assert.notEqual(uno(a.numero).Pedido_hora,'')
   let marca=m.escrituras.length;m.como('due','admin').adminCrearHistorico();assert.equal(m.escrituras.length,marca,'nada cambió: nada se reescribe')
   m.erp.hojas.PROGRAMACION.datos[5][CAB.indexOf('Cantidad_Real')]='7' // corrigen F0 en la app de siempre
-  jefe().ordInicio();assert.equal(uno('F0').Envasadas,'8','la revisión automática es una vez al día')
+  jefe().ordAlDia();assert.equal(uno('F0').Envasadas,'8','la revisión automática es una vez al día')
   marca=m.escrituras.length;m.como('due','admin').adminCrearHistorico()
   assert.equal(new Set(m.escrituras.slice(marca).map(e=>e[1])).size,1);assert.equal(uno('F0').Envasadas,'7');assert.equal(h().length,4)
   m.como('cal','calidad').plantaAccion({id:'A1',accion:'dictamen',k:'d',aprobadas:5})

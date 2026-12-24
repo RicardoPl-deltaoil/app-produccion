@@ -3,6 +3,8 @@
 Une la pantalla de Solicitudes (publicada en la versión 94) con la de órdenes, como una pestaña dentro de Producción,
 guarda el histórico de órdenes para analizar y deja lista la app para trabajar sobre ERP_PLANTA.
 
+Ya está aplicado en el portal web (versión 96). Lo siguiente (más rápido y en vivo) está en `INSTALAR-envivo.md`.
+
 | Rol | Qué ve | Qué puede hacer |
 | --- | --- | --- |
 | aux_facturacion | Solo sus pedidos, con la etapa y las horas de cada uno | Pedir y anular |

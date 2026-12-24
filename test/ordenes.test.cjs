@@ -1,5 +1,5 @@
 // Pedidos y órdenes: etapas de la app y de ERP_PLANTA, enlace con los pedidos, permisos y cierre con O2.
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),path=require('path')
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),path=require('path'),crypto=require('crypto')
 const leer=f=>fs.readFileSync(path.join(__dirname,'..','portal',f),'utf8')
 
 const CAB=['ID_Orden','Fecha','ID_Ref','Cantidad_Programada','Herramienta','Estatus','Hora_Inicio','Hora_Fin','Cantidad_Real','Observaciones','Prioridad','Lote/Fecha FP','Equipo_Envasado','Fecha_Fin','Fecha FF','Pesos_referencia','Material_Alistado','Ref_PP','Galones_Programados']
@@ -11,30 +11,36 @@ const PROG=[CAB,fila('E1','24/12/2026','Programada'),fila('E2','23/12/2026','Pro
 
 function mundo(filasExtra=[]){
   const ahora=Date.now(),eventos=[],registro={}
+  // Caché como la de Apps Script (con vencimiento) y un reloj que las pruebas adelantan.
+  const cache=new Map();let reloj=0,aperturas=0
+  const script={get:k=>{const e=cache.get(k);return e&&e.hasta>reloj?e.v:null},put:(k,v,s=600)=>{cache.set(k,{v:String(v),hasta:reloj+s})},remove:k=>{cache.delete(k)}}
   const app=(id,extra)=>({id,numero:'OE-'+id,estado:'Programada',material:'Pendiente',producto:'P '+id,codigo:'1',plan:10,creadoEn:new Date(ahora).toISOString(),actualizadoEn:new Date(ahora).toISOString(),...extra})
   let ordenes=[app('1'),app('2',{material:'Listo'}),app('3',{estado:'En proceso'}),app('4',{estado:'En calidad',hechas:10}),
     app('5',{estado:'Por O2',hechas:10,aprobadas:8,rechazadas:2,dictamen:{por:'cal',en:new Date(ahora).toISOString()}}),app('6',{estado:'Anulada'}),
     app('7',{estado:'Cerrada',actualizadoEn:new Date(ahora-40*86400000).toISOString()})]
-  const hoja=filas=>({getLastRow:()=>filas.length,getLastColumn:()=>filas[0].length,getMaxRows:()=>1000,setFrozenRows(){},
+  const hoja=filas=>({filas,getLastRow:()=>filas.length,getLastColumn:()=>filas[0].length,getMaxRows:()=>1000,setFrozenRows(){},
     getRange(f,c,nf=1,nc=1){const r={getDisplayValues:()=>Array.from({length:nf},(_,i)=>Array.from({length:nc},(_,j)=>String((filas[f-1+i]||[])[c-1+j]??''))),
       setValues(v){v.forEach((x,i)=>x.forEach((y,j)=>{(filas[f-1+i]=filas[f-1+i]||[])[c-1+j]=y}));return r},setNumberFormat:()=>r};return r}})
   const erp={PROGRAMACION:hoja(PROG.concat(filasExtra).map(r=>r.slice())),PARADAS:hoja(PARADAS),REFERENCIAS:hoja([['ID_Ref','Nombre_Producto'],['300','ACEITE A']])}
   const ctx={RPC_FUNCS_:{},RPC_MODULE_:{},CURRENT_USER_:'',CURRENT_ROLE_:'',CURRENT_MODULES_:[],PROD_ERP_ID_:'erp',PLANTA_HERRAMIENTAS_:['FILTRO'],
-    prodRegistro_:()=>({getSheetByName:k=>registro[k],insertSheet:k=>(registro[k]=hoja([[]]),registro[k])}),prodLock_:()=>({releaseLock(){}}),prodCacheGet_:()=>null,prodCachePut_(){},prodLog_(){},
-    SpreadsheetApp:{flush(){},openById:()=>({getSheetByName:k=>erp[k]})},Utilities:{formatDate:()=>'2026-12-24',getUuid:()=>'u'},CacheService:{getScriptCache:()=>({remove(){}})}}
+    prodRegistro_:()=>(aperturas++,{getSheetByName:k=>registro[k],insertSheet:k=>(registro[k]=hoja([[]]),registro[k])}),prodLock_:()=>({releaseLock(){}}),prodLog_(){},
+    prodCacheGet_:k=>{const v=script.get(k);return v?JSON.parse(v):null},prodCachePut_:(k,o,s)=>script.put(k,JSON.stringify(o),s),
+    SpreadsheetApp:{flush(){},openById:()=>(aperturas++,{getSheetByName:k=>erp[k]})},CacheService:{getScriptCache:()=>script},
+    Utilities:{formatDate:()=>'2026-12-24',getUuid:()=>'u',DigestAlgorithm:{MD5:'md5'},Charset:{UTF_8:'utf8'},
+      computeDigest:(_,t)=>[...crypto.createHash('md5').update(t,'utf8').digest()],base64Encode:b=>Buffer.from(b).toString('base64')}}
   vm.createContext(ctx)
   for(const f of ['PlantaServidor.gs','SolicitudesServidor.gs','OrdenesServidor.gs'])vm.runInContext(leer(f),ctx,{filename:f})
-  Object.assign(ctx,{plantaLeer_:()=>ordenes.map((o,i)=>({...structuredClone(o),_fila:i+2})),plantaGuardar_:o=>{const x=structuredClone(o);delete x._fila;ordenes[o._fila-2]=x},
+  Object.assign(ctx,{plantaLeer_:()=>ordenes.map((o,i)=>({...structuredClone(o),_fila:i+2})),plantaGuardar_:o=>{const x=structuredClone(o);delete x._fila;ordenes[o._fila-2]=x;ctx.plantaMarcar_()},
     plantaLeerRapido_:()=>structuredClone(ordenes),plantaEvento_:(o,a,k,d)=>eventos.push([ctx.CURRENT_USER_,ctx.CURRENT_ROLE_,o.id,a])})
   const como=(usuario,rol,modulos=['produccion'])=>{ctx.CURRENT_USER_=usuario;ctx.CURRENT_ROLE_=rol;ctx.CURRENT_MODULES_=modulos;return ctx}
   // Los datos que vuelven de vm se normalizan para compararlos.
   const inicio=()=>JSON.parse(JSON.stringify(ctx.ordInicio()))
-  return {ctx,como,inicio,eventos,ordenes:()=>ordenes,registro,erp}
+  return {ctx,como,inicio,eventos,ordenes:()=>ordenes,registro,erp,aperturas:()=>aperturas,avanzar:s=>{reloj+=s},sesion:t=>script.put('sess_'+t,'{}',21600)}
 }
 function pedir(m,id,producto='300'){m.como('aux','aux_facturacion');return m.ctx.solCrear({id,codigo:producto,cantidad:5,fechaRequerida:'2026-12-28',cliente:'Cliente '+id})}
 // Deja un pedido programado apuntando a una orden dada.
 function enlazar(m,numero,ordenId){const f=m.registro.APP_SOLICITUDES.getRange(1,1,20,18).getDisplayValues(),i=f.findIndex(r=>r[1]===numero),cols=f[0]
-  m.registro.APP_SOLICITUDES.getRange(i+1,cols.indexOf('estado')+1).setValues([['Programada']]);m.registro.APP_SOLICITUDES.getRange(i+1,cols.indexOf('ordenId')+1).setValues([[ordenId]])}
+  m.registro.APP_SOLICITUDES.getRange(i+1,cols.indexOf('estado')+1).setValues([['Programada']]);m.registro.APP_SOLICITUDES.getRange(i+1,cols.indexOf('ordenId')+1).setValues([[ordenId]]);m.ctx.solMarcar_()}
 
 test('cada orden de la app y de ERP_PLANTA cae en su etapa',()=>{
   const m=mundo();m.como('desp','despachos',['despachos']);const r=m.inicio()
@@ -78,10 +84,12 @@ test('quién entra y quién cierra',()=>{
 test('menú: despachos y auxiliar entran a Producción solo a Pedidos y órdenes',()=>{
   const {ctx}=mundo(),cat=[{id:'cartera'},{id:'despachos'},{id:'produccion'}]
   const info=(rol,mods)=>JSON.parse(JSON.stringify(ctx.ordPortalInfo_(rol,mods,{modulos:cat.filter(m=>mods.includes(m.id))},cat)))
-  assert.deepEqual(info('despachos',['despachos']),{modulos:[{id:'despachos'},{id:'produccion'}],soloPedidos:true,cierraO2:true})
+  assert.deepEqual(info('despachos',['despachos']),{modulos:[{id:'despachos'},{id:'produccion'}],soloPedidos:true,cierraO2:true,verOrdenes:true,avisaOrdenes:true})
   assert.equal(info('despachos',['despachos','produccion']).soloPedidos,false) // ya la tenía: la ve completa
   assert.equal(info('aux_facturacion',['produccion']).soloPedidos,true)
-  assert.deepEqual(info('gerencia',['cartera']),{modulos:[{id:'cartera'}],soloPedidos:false,cierraO2:false})
+  assert.deepEqual(info('gerencia',['cartera']),{modulos:[{id:'cartera'}],soloPedidos:false,cierraO2:false,verOrdenes:false,avisaOrdenes:false})
+  assert.equal(info('gerencia',['produccion']).avisaOrdenes,false,'solo consulta: no se le pregunta si no está mirando')
+  assert.equal(info('aux_facturacion',['produccion']).avisaOrdenes,true)
   assert.equal(info('jefe_produccion',['produccion']).soloPedidos,false);assert.equal(info('jefe_produccion',['produccion']).cierraO2,true)
   assert.equal(ctx.RPC_MODULE_.ordInicio,undefined);assert.equal(ctx.RPC_MODULE_.solCrear,'produccion')
 })
@@ -129,12 +137,51 @@ test('el auxiliar solo recibe sus pedidos; quien decide los recibe todos',()=>{
   m.como('aux','aux_facturacion');assert.deepEqual(m.inicio().solicitudes.map(x=>x.creadoPor),['aux'])
   m.como('jefe','jefe_produccion');assert.equal(m.inicio().solicitudes.length,2)
 })
-test('aviso: cuántas órdenes esperan la O2, para quien puede cerrarlas',()=>{
-  const m=mundo()
-  assert.equal(m.como('desp','despachos',['despachos']).ordPorCerrar(),1)
-  assert.equal(m.como('g','gerencia').ordPorCerrar(),0)
-  assert.throws(()=>m.como('a','viewer').ordPorCerrar(),/permiso/)
-  m.como('desp','despachos',['despachos']).ordCerrarO2({id:'5',o2:'7'});assert.equal(m.ctx.ordPorCerrar(),0)
+test('avisos: cada quien recibe lo que espera por él',()=>{
+  const m=mundo();pedir(m,'a');pedir(m,'b')
+  const avisos=(u,rol,mods)=>{m.como(u,rol,mods);return JSON.parse(JSON.stringify(m.ctx.ordAlertas()))}
+  let a=avisos('jefe','jefe_produccion')
+  assert.deepEqual(a.programar.map(x=>x.id),['a','b']);assert.match(a.programar[0].texto,/^SP-0001 · ACEITE A · 5 und, pidió aux$/)
+  assert.deepEqual(a.cerrar,[{id:'5',texto:'OE-5 · P 5'}]);assert.deepEqual(a.mios,[])
+  a=avisos('desp','despachos',['despachos']);assert.deepEqual(a.programar,[]);assert.equal(a.cerrar.length,1)
+  a=avisos('g','gerencia');assert.deepEqual([a.cerrar,a.programar,a.mios],[[],[],[]])
+  a=avisos('aux','aux_facturacion');assert.deepEqual([a.cerrar,a.programar],[[],[]])
+  assert.deepEqual(a.mios.map(x=>[x.numero,x.estado,x.etapa]),[['SP-0001','Pendiente',''],['SP-0002','Pendiente','']])
+  enlazar(m,'SP-0001','OE-4');a=avisos('aux','aux_facturacion')
+  assert.deepEqual([a.mios[0].estado,a.mios[0].etapa],['Programada','calidad'])
+  assert.equal(a.sello,m.inicio().sello,'los avisos y la pantalla hablan del mismo sello')
+  assert.throws(()=>avisos('x','viewer'),/permiso/)
+})
+// ---------- consulta liviana de cambios ----------
+const TOKEN='a'.repeat(64)
+test('la consulta de cambios pide sesión y no abre hojas si nada cambió',()=>{
+  const m=mundo();m.sesion(TOKEN)
+  for(const t of ['',undefined,'x','b'.repeat(64),'sess_'+TOKEN])assert.throws(()=>m.ctx.ordVer(t),/SESION_EXPIRADA/,String(t))
+  const v=m.ctx.ordVer(TOKEN),antes=m.aperturas()
+  m.avanzar(3);assert.equal(m.ctx.ordVer(TOKEN),v);assert.equal(m.aperturas(),antes,'dentro de la ventana no se abre ninguna hoja')
+  assert.ok(!m.ctx.RPC_FUNCS_.ordVer,'recibe el token: no va por rpc')
+})
+test('el sello cambia con un pedido, con una orden y con lo que escriban directo en ERP_PLANTA',()=>{
+  const m=mundo();m.sesion(TOKEN);let v=m.ctx.ordVer(TOKEN)
+  const cambia=que=>{const w=m.ctx.ordVer(TOKEN);assert.notEqual(w,v,que);v=w}
+  pedir(m,'a');cambia('pedido nuevo')
+  m.como('jefe','jefe_produccion');m.ctx.solRechazar({id:'a',motivo:'sin material'});cambia('pedido rechazado')
+  m.como('desp','despachos',['despachos']);m.ctx.ordCerrarO2({id:'5',o2:'9'});cambia('orden cerrada con O2')
+  m.erp.PROGRAMACION.filas.push(fila('E9','24/12/2026','Programada'))
+  assert.equal(m.ctx.ordVer(TOKEN),v,'dentro de la ventana no se relee ERP_PLANTA')
+  m.avanzar(11);cambia('cambio directo en ERP_PLANTA')
+  m.como('jefe','jefe_produccion');assert.ok(m.inicio().ordenes.some(o=>o.id==='E9'))
+  m.avanzar(11);assert.equal(m.ctx.ordVer(TOKEN),v,'releer sin cambios no mueve el sello')
+})
+test('con la caché caliente, abrir la pantalla no abre ninguna hoja',()=>{
+  const m=mundo();pedir(m,'a');m.como('jefe','jefe_produccion')
+  const a=m.inicio(),antes=m.aperturas(),b=m.inicio()
+  assert.equal(m.aperturas(),antes);assert.equal(b.sello,a.sello);assert.deepEqual(b.ordenes,a.ordenes);assert.deepEqual(b.solicitudes,a.solicitudes)
+})
+test('el auxiliar y los de planta pueden pedir los avisos y la copia diaria',()=>{
+  const {ctx}=mundo()
+  for(const f of ['ordAlertas','ordAlDia']){assert.ok(ctx.RPC_FUNCS_[f],f);assert.ok(ctx.SOL_AUX_FUNCS_[f],f);assert.ok(ctx.ORD_FUNCS_[f],f)}
+  assert.ok(!ctx.ORD_FUNCS_.ordPorCerrar)
 })
 test('la pestaña de pedidos ya publicada recibe el título de la columna nueva',()=>{
   const m=mundo();pedir(m,'a');const hoja=m.registro.APP_SOLICITUDES
