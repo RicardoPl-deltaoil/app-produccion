@@ -1,0 +1,40 @@
+Plan del día separado para el modo prueba (?fuente=app).
+Problema: al abrir /dev?fuente=app, el portal guardó en PLAN_DIARIO el plan de HOY con las órdenes de la app
+(OE-261219-01 y -14), y como solo se guarda una vez al día, el portal real se quedó sin su plan de hoy.
+Arreglo: el modo prueba guarda y lee su plan en una pestaña aparte, PLAN_DIARIO_APP, dentro de PRODUCCION_PORTAL_REGISTRO
+(nuestro archivo, no ERP_PLANTA).
+
+== ProduccionServidor ==
+1) En prodRegistro_, en la lista de pestañas:
+   ANTES:  [['PLAN_DIARIO',['Fecha','Orden','Maquina','Inicio','Fin','Producto','Cantidad','Guardado_En','Guardado_Por']],['LOG_PORTAL',
+   DESPUÉS: [['PLAN_DIARIO',['Fecha','Orden','Maquina','Inicio','Fin','Producto','Cantidad','Guardado_En','Guardado_Por']],['PLAN_DIARIO_APP',['Fecha','Orden','Maquina','Inicio','Fin','Producto','Cantidad','Guardado_En','Guardado_Por']],['LOG_PORTAL',
+2) ANTES:  function prodGuardarPlanDia(fecha,filas){
+   DESPUÉS: function prodGuardarPlanDia(fecha,filas,fuente){
+3) En prodGuardarPlanDia:
+   ANTES:  var sh=prodRegistro_().getSheetByName('PLAN_DIARIO'),n=sh.getLastRow();
+   DESPUÉS: var sh=prodRegistro_().getSheetByName(fuente==='app'?'PLAN_DIARIO_APP':'PLAN_DIARIO'),n=sh.getLastRow();
+4) ANTES:  function prodPlanDia(fecha){
+   DESPUÉS: function prodPlanDia(fecha,fuente){
+5) En prodPlanDia:
+   ANTES:  var c=prodCacheGet_('prodPlan_'+fecha);if(c)return c;
+   DESPUÉS: var ck='prodPlan_'+(fuente==='app'?'app_':'')+fecha,c=prodCacheGet_(ck);if(c)return c;
+6) ANTES:  var sh=prodRegistro_().getSheetByName('PLAN_DIARIO'),n=sh.getLastRow(),out=[];
+   DESPUÉS: var sh=prodRegistro_().getSheetByName(fuente==='app'?'PLAN_DIARIO_APP':'PLAN_DIARIO'),n=sh.getLastRow(),out=[];
+7) ANTES:  prodCachePut_('prodPlan_'+fecha,out,
+   DESPUÉS: prodCachePut_(ck,out,
+
+== Produccion.html ==
+8) ANTES:  var hy=hoy(),k='pdPlanGuardado';
+   DESPUÉS: var hy=hoy(),k='pdPlanGuardado'+(window.PD_FUENTE||'');
+9) ANTES:  api('prodGuardarPlanDia',[hy,filas],
+   DESPUÉS: api('prodGuardarPlanDia',[hy,filas,window.PD_FUENTE||''],
+10) ANTES: api('prodPlanDia',[dia],
+    DESPUÉS: api('prodPlanDia',[dia,window.PD_FUENTE||''],
+
+== Limpieza (una vez, desde el editor) ==
+Pasa las filas de PLAN_DIARIO con Orden que empieza por "OE-" a PLAN_DIARIO_APP:
+function adminMoverPlanApp(){requireOwnerEditor_();var ss=prodRegistro_(),a=ss.getSheetByName('PLAN_DIARIO'),b=ss.getSheetByName('PLAN_DIARIO_APP'),v=a.getDataRange().getValues(),m=0;
+  for(var i=v.length-1;i>=1;i--)if(String(v[i][1]).indexOf('OE-')===0){b.appendRow(v[i]);a.deleteRow(i+1);m++;}
+  ['prodPlan_','prodPlan_app_'].forEach(function(p){CacheService.getScriptCache().remove(p+Utilities.formatDate(new Date(),'America/Bogota','yyyy-MM-dd')+'_n');});
+  Logger.log('Filas movidas: '+m);}
+(Si se puede, borra la función después de correrla.)
