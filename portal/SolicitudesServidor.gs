@@ -154,6 +154,8 @@ function solEscribirErp_(s){
   fila=fila.map(function(v){return typeof v==='string'&&/^[=+\-@]/.test(v)?"'"+v:v;});
   sh.getRange(ultima+1,1,1,fila.length).setValues([fila]);
   SpreadsheetApp.flush();
+  // Si la app de producción ya trabaja sobre ERP_PLANTA, queda la hora en que se programó.
+  if(typeof erpModo_==='function'&&erpModo_())try{erpAnotar_(nuevo,{creadoEn:s.decididoEn||new Date().toISOString(),creadoPor:s.decididoPor||''});}catch(e){console.warn('Seguimiento: '+e.message);}
   return nuevo;
 }
 function solDecidir_(accion,p){

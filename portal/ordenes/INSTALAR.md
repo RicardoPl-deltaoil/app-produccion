@@ -1,10 +1,11 @@
 # Pedidos y órdenes dentro de Producción (Apps Script "Tablero Portal Operativo Delta")
 
-Une la pantalla de Solicitudes (publicada en la versión 94) con la de órdenes, como una pestaña dentro de Producción.
+Une la pantalla de Solicitudes (publicada en la versión 94) con la de órdenes, como una pestaña dentro de Producción,
+guarda el histórico de órdenes para analizar y deja lista la app para trabajar sobre ERP_PLANTA.
 
 | Rol | Qué ve | Qué puede hacer |
 | --- | --- | --- |
-| aux_facturacion | Solo sus pedidos, con la etapa de cada uno | Pedir y anular |
+| aux_facturacion | Solo sus pedidos, con la etapa y las horas de cada uno | Pedir y anular |
 | jefe_produccion | Pedidos y todas las órdenes | Programar, cruzar con una orden que ya existe, rechazar y cerrar con O2 |
 | despachos | En Producción, solo las órdenes | Cerrar con O2 |
 | supervisor, control | Las órdenes, si tienen Producción | Cerrar con O2 |
@@ -19,29 +20,49 @@ ERP_PLANTA: solo se anota en APP_SOLICITUDES (PRODUCCION_PORTAL_REGISTRO), que g
 Un cruce equivocado se deshace con "Quitar cruce".
 
 **Tiempos.** Al cerrar con O2 sale el resumen de la orden (programada, material alistado, envasado, calidad,
-O2) y cuánto tardó cada paso. La pestaña Cerradas guarda ese registro 30 días, y cada pedido muestra sus horas
-desde que se montó. Son horas de reloj: cuentan noches y descansos. No hace falta crear columnas: salen de las
-horas que la app ya guarda.
+O2) y cuánto tardó cada paso. La pestaña Cerradas muestra los últimos 30 días y, con "Desde / Hasta", cualquier
+fecha: no se borra nada. Son horas de reloj: cuentan noches y descansos.
 
-Las órdenes de la app pasan por Almacén, Envasado, Calidad y Liberada. Las de ERP_PLANTA solo por Almacén,
-Envasado y Terminada, porque allí no se registra calidad ni O2. Las de ERP_PLANTA que siguen "Programada"
-con fecha de hace más de 7 días no se listan.
+**Histórico para analizar.** Hoja nueva `HISTORICO_ORDENES` en ERP_PLANTA: una fila por orden con envasado
+terminado (las de la app y todas las de la app de siempre), con la hora de cada paso, los minutos de cada uno,
+las paradas por motivo, los operarios y el pedido. Se actualiza al cerrar con O2 y una vez al día. No agrega ni
+cambia columnas en las hojas que ya existen. Las columnas propias de análisis van a la derecha de las de siempre.
+De las órdenes de la app de siempre no hay hora de programación, calidad ni O2 (allí no se registran), y los
+tiempos de envasado que cruzan de un día a otro quedan vacíos.
 
 ## Pasos
 
-1. Anotar la versión publicada del portal web (la 94 al escribir esto) y respaldar PortalConfig, Código, Index,
-   Produccion, SolicitudesServidor y Solicitudes.
-2. Exportar PortalConfig.gs, Código.gs, Index.html y Produccion.html y correr
-   `python3 -I integrar.py <origen> <destino>`. Si el portal cambió, falla sin escribir nada. Pegar los cuatro.
+1. Anotar la versión publicada del portal web (la 94 al escribir esto) y de "API app producción" (la 95), y
+   respaldar PortalConfig, Código, Index, Produccion, PlantaServidor, SolicitudesServidor y Solicitudes.
+2. Exportar PortalConfig.gs, Código.gs, Index.html, Produccion.html y PlantaServidor.gs y correr
+   `python3 -I integrar.py <origen> <destino>`. Si el portal cambió, falla sin escribir nada. Pegar los cinco.
 3. Reemplazar **SolicitudesServidor**. Crear el script **OrdenesServidor** al FINAL de la lista y el HTML
-   **Ordenes**. Borrar el HTML **Solicitudes**, que ya no se usa.
-   PlantaServidor no se toca: el del editor ya debe tener el cierre con O2 (el de la versión 95 de la API).
+   **Ordenes**; crear después los scripts **PlantaErp** y **PlantaHistorico**. Borrar el HTML **Solicitudes**,
+   que ya no se usa.
 4. Probar en /dev. **Programar escribe de verdad en ERP_PLANTA › PROGRAMACION**: borrar la fila de prueba al
    terminar. Cruzar no escribe allí, pero marca el pedido: quitar el cruce de prueba. No cerrar con O2 órdenes
-   reales.
-5. Publicar una versión nueva SOLO en la implementación del portal web. No tocar "API app producción" ni la de
-   despachos.
-6. Configuración › Usuarios: crear el usuario `aux_facturacion` y confirmar los roles `jefe_produccion` y
+   reales. Abrir "Pedidos y órdenes" crea `HISTORICO_ORDENES` (una hoja nueva).
+5. Ejecutar `adminCrearHistorico` una vez desde el editor y revisar la hoja.
+6. Publicar una versión nueva SOLO en la implementación del portal web. No tocar "API app producción" ni la de
+   despachos. El cambio de PlantaServidor llega a la app solo cuando se publique su implementación (ver abajo).
+7. Configuración › Usuarios: crear el usuario `aux_facturacion` y confirmar los roles `jefe_produccion` y
    `despachos`.
 
 Volver atrás: publicar la versión anterior.
+
+## Después: la app sobre ERP_PLANTA (paso aparte, con su propia aprobación)
+
+La app del celular no cambia; cambia de dónde lee su servidor. Está **apagado** hasta que se prenda desde el editor.
+
+1. Cerrar las órdenes que la app tenga abiertas (las de APP_ORDENES dejan de verse al prender).
+2. Publicar una versión nueva de **"API app producción"** (anotar la anterior). Sin esto la app sigue como antes,
+   así que no se debe prender el modo sin haber publicado.
+3. `adminErpConsulta`: la app muestra las órdenes de ERP_PLANTA. Material, calidad y O2 se guardan en la hoja
+   nueva `APP_SEGUIMIENTO`; no se escribe en las hojas de la app de siempre. **Desde ese día, toda orden que la
+   planta termine queda esperando en Calidad** hasta que calidad la dictamine en la app, y después la O2.
+4. `adminErpCompleto` (solo cuando lo anterior funcione): la app también crea, inicia, pausa y cierra en
+   PROGRAMACION, PARADAS y REGISTRO_OPERARIOS, con el formato de siempre. **Cada orden se trabaja en una sola
+   app.** Anular sigue en la app de siempre. Probar primero con una sola orden y abrirla después en la app de
+   siempre para confirmar que la lee bien.
+
+Volver atrás: `adminErpApagar` (no borra nada).

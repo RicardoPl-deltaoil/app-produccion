@@ -8,8 +8,9 @@
 var ORD_VEN_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1,aux_facturacion:1};
 var ORD_TODAS_={admin:1,control:1,analyst:1,gerencia:1,despachos:1,jefe_produccion:1,supervisor:1}; // el auxiliar solo ve sus pedidos
 var ORD_CIERRAN_={admin:1,control:1,despachos:1,jefe_produccion:1,supervisor:1};
-var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1,ordPorCerrar:1};
-var ORD_DIAS_CERRADAS_=30; // días que una orden cerrada queda en la pestaña Cerradas, con sus tiempos
+var ORD_FUNCS_={ordUi:1,ordInicio:1,ordCerrarO2:1,ordPorCerrar:1,ordHistorico:1};
+var ORD_DIAS_CERRADAS_=30; // días que la pestaña Cerradas muestra sin pedir fechas; no se borra nada
+var ORD_HIST_MAX_=1000;
 var ORD_ERP_DIAS_=7;     // órdenes de ERP_PLANTA "Programada" más viejas que esto no se listan
 var ORD_ERP_GUARDA_=60;  // días de órdenes terminadas que se leen, para el estado de los pedidos
 (function(){
@@ -47,7 +48,8 @@ function ordPausaMin_(o,ahora){
 }
 // Hora de cada paso de una orden de la app. Vacío: todavía no pasa o no quedó registrado.
 function ordTiempos_(o,ahora){
-  return {programada:o.creadoEn||'',alistado:o.alistado&&o.material!=='Pendiente'?o.alistado.en:'',inicio:o.inicio||'',fin:o.fin||'',
+  // En las de ERP_PLANTA que no creó la app solo se sabe el día en que se programaron, no la hora.
+  return {programada:o.programadaSinHora?'':o.creadoEn||'',alistado:o.alistado&&o.material!=='Pendiente'?o.alistado.en:'',inicio:o.inicio||'',fin:o.fin||'',
     pausaMin:o.inicio?ordPausaMin_(o,ahora||Date.now()):0,calidad:o.dictamen?o.dictamen.en:'',o2:o.o2Registro?o.o2Registro.en:''};
 }
 // Fecha 'yyyy-mm-dd' y hora 'h:mm:ss' de ERP_PLANTA (hora de Colombia) → ISO.
@@ -114,10 +116,10 @@ function ordArmar_(rol,app,erp,pedidos,ahora,hoy){
   function dias(n){return new Date(Date.parse(hoy+'T00:00:00Z')-n*86400000).toISOString().slice(0,10);}
   var lim=ahora-ORD_DIAS_CERRADAS_*86400000,desde=dias(ORD_ERP_DIAS_);
   var lista=app.filter(function(o){var e=ordEtapa_(o);return e&&(e!=='cerrada'||Date.parse((o.o2Registro&&o.o2Registro.en)||o.actualizadoEn||o.creadoEn)>lim);}).map(ordDeApp_);
-  Object.keys(erp).forEach(function(id){var o=erp[id];
+  Object.keys(erp).forEach(function(id){var o=erp[id];if(deApp[id])return; // cuando la app trabaja sobre ERP_PLANTA ya está
     if(o.etapa!=='terminada'&&(o.estado!=='Programada'||o.fecha>=desde))lista.push(o);});
   lista.forEach(function(o){var l=porOrden[o.id]||[];o.npedidos=l.length;o.pedidas=pedidas[o.id]||0;
-    o.pedido=l.map(function(s){return s.numero+' · '+s.cliente+' ('+s.cantidad+' und)';}).join(', ');});
+    o.pedido=l.slice().sort(function(a,b){return String(a.numero).localeCompare(String(b.numero));}).map(function(s){return s.numero+' · '+s.cliente+' ('+s.cantidad+' und)';}).join(', ');});
   return lista.sort(function(a,b){return String(b.fecha).localeCompare(String(a.fecha))||String(a.numero).localeCompare(String(b.numero));});
 }
 
@@ -149,7 +151,25 @@ function ordInicio(){
   // Quien no decide (auxiliar) recibe solo lo que pidió.
   if(out.solicitudes&&!out.decide)out.solicitudes=out.solicitudes.filter(function(s){return s.creadoPor===out.usuario;});
   out.aviso=aviso;out.hora=new Date().toISOString();
+  if(typeof histAlDia_==='function'){
+    try{histAlDia_();}catch(e){console.warn('Histórico: '+e.message);}
+    if(ORD_TODAS_[rol])try{out.hojaHistorico=histUrl_();}catch(e){}
+  }
   return out;
+}
+// Cerradas de cualquier fecha (la del cierre, hora de Colombia), para la pestaña Cerradas.
+function ordHistorico(p){
+  if(!ORD_TODAS_[ordRol_()])throw new Error('No tienes permiso para ver las órdenes.');p=p||{};
+  function dia(v){v=String(v||'');if(v&&!/^\d{4}-\d{2}-\d{2}$/.test(v))throw new Error('Revisa las fechas.');return v;}
+  var desde=dia(p.desde),hasta=dia(p.hasta),pedidos={};
+  solLeer_().forEach(function(s){if(s.estado==='Programada'&&s.ordenId)(pedidos[s.ordenId]=pedidos[s.ordenId]||[]).push(s.numero+' · '+s.cliente+' ('+s.cantidad+' und)');});
+  var todas=plantaLeerRapido_();if(plantaErp_())todas=todas.concat(plantaLeerApp_()); // las cerradas antes de pasar a ERP_PLANTA
+  var lista=todas.filter(function(o){
+    if(o.estado!=='Cerrada'||!o.o2Registro)return false;
+    var d=new Date(Date.parse(o.o2Registro.en)-18000000).toISOString().slice(0,10);return (!desde||d>=desde)&&(!hasta||d<=hasta);
+  }).map(function(o){var x=ordDeApp_(o);x.pedido=(pedidos[o.id]||[]).concat(o.numero!==o.id?pedidos[o.numero]||[]:[]).join(', ');return x;})
+    .sort(function(a,b){return String(b.o2En).localeCompare(String(a.o2En));});
+  return {desde:desde,hasta:hasta,total:lista.length,ordenes:lista.slice(0,ORD_HIST_MAX_)};
 }
 // La orden a la que se quiere cruzar un pedido: debe seguir activa y ser del mismo producto.
 function ordParaCruzar_(s,ordenId){
@@ -175,7 +195,7 @@ function ordCerrarO2(p){
     // plantaAplicar_ solo deja cerrar al jefe o supervisor de planta. Aquí también puede el jefe de despachos,
     // ya validado arriba; el evento queda registrado con su usuario y su rol reales.
     var fila=o._fila,r=plantaAplicar_('jefe_produccion',CURRENT_USER_,o,'cerrar_o2',{o2:p.o2},Date.now());r.orden._fila=fila;
-    plantaGuardar_(r.orden,plantaCon_(todas,r.orden));plantaEvento_(r.orden,'cerrar_o2','',r.detalle);
+    plantaGuardar_(r.orden,plantaCon_(todas,r.orden),o);plantaEvento_(r.orden,'cerrar_o2','',r.detalle);
     return ordDeApp_(r.orden);
   }finally{lock.releaseLock();}
 }

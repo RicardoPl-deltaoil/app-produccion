@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Mete Pedidos y órdenes dentro de Producción en una copia del portal que ya tiene Solicitudes (versión 94).
 Uso: python3 -I integrar.py <carpeta_origen> <carpeta_destino>
-Origen: PortalConfig.gs, Código.gs, Index.html y Produccion.html exportados del editor.
+Origen: PortalConfig.gs, Código.gs, Index.html, Produccion.html y PlantaServidor.gs exportados del editor.
 Cada reemplazo exige una sola coincidencia; si el portal cambió, falla sin escribir nada."""
-import sys, os
+import sys, os, hashlib
 
 src, dst = sys.argv[1], sys.argv[2]
 out = {}
@@ -93,6 +93,15 @@ rep('Produccion.html', "  function pintar(){\n    if(!S.M)return;\n",
     "    if(ped){marcarNav();$$('.pd-tab').forEach(function(p){p.hidden=p.id!=='pd-ped';});if(window.orMontar)window.orMontar($('#pd-ped'));return;}\n"
     "    if(!S.M)return;\n")
 rep('Produccion.html', "  cargar(false);\n})();", "  if(window.orAlerta)window.orAlerta();\n  if(S.tab==='ped')pintar();\n  cargar(false);\n})();")
+
+# PlantaServidor se reemplaza entero, así que el del editor tiene que ser el publicado con la versión 95 de la API.
+if hashlib.sha256(leer('PlantaServidor.gs')[0].rstrip('\n').encode('utf-8')).hexdigest() != 'b94d21ce11c60f54a434aec1ebc387f92cef18302a656ffd58b32f9183e83cfd':
+    sys.exit('PlantaServidor.gs del editor no es el esperado: no se escribió nada. Revisar las diferencias antes de reemplazarlo.')
+aqui = os.path.dirname(os.path.abspath(__file__))
+nuevo = os.path.join(aqui, 'PlantaServidor.gs')
+if not os.path.exists(nuevo):
+    nuevo = os.path.join(aqui, '..', 'PlantaServidor.gs')
+out['PlantaServidor.gs'][0] = open(nuevo, encoding='utf-8').read().replace('\r\n', '\n')
 
 os.makedirs(dst, exist_ok=True)
 for n, (s, nl) in out.items():
