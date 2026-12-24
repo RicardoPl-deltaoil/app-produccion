@@ -1,0 +1,117 @@
+<script>
+// Pedidos y órdenes (dentro de Producción): la pantalla es el archivo Ordenes.html y se monta donde se la pida.
+(function(){var nodo=null,turno=0,antes=null;
+// La pantalla y los datos se piden a la vez, no uno detrás del otro.
+function pedir(fn){return new Promise(function(listo){window.apiRun().withSuccessHandler(function(v){listo({v:v});}).withFailureHandler(function(e){listo({error:e});})[fn]();});}
+function pedirTodo(){return {ui:pedir('ordUi'),datos:pedir('ordInicio')};}
+// Al abrir Producción ya se van pidiendo, para que la pestaña salga lista.
+window.orPrecargar=function(){
+  if(antes||nodo||!window.apiRun||!window.poInfo||!window.poInfo.verOrdenes)return;
+  var p=antes=pedirTodo();p.ui.then(function(r){if(r.error&&antes===p)antes=null;});
+};
+window.orDesmontar=function(){nodo=null;antes=null;turno++;if(window.orTimer){clearInterval(window.orTimer);window.orTimer=null;}window.orCargar=window.orVisible=window.orPrimera=null;};
+window.orMontar=function(destino){
+  if(nodo===destino){if(window.orVigia)window.orVigia.ya();return;}
+  var p=antes;window.orDesmontar();nodo=destino;var t=turno;
+  destino.innerHTML='<div class="panel">Cargando pedidos y órdenes…</div>';
+  p=p||pedirTodo();
+  p.ui.then(function(r){
+    if(t!==turno)return;
+    if(r.error){nodo=null;destino.innerHTML='<div class="panel">No se pudieron cargar los pedidos y órdenes. Recarga la página.</div>';return;}
+    window.orPrimera=p.datos;destino.innerHTML=r.v;
+    [].slice.call(destino.querySelectorAll('script')).forEach(function(o){var n=document.createElement('script');n.textContent=o.textContent;o.parentNode.replaceChild(n,o);});
+  });
+};})();
+// En vivo, como la app: pregunta por un sello cada ~1 s y solo relee cuando cambia. También pone el número
+// en el menú y avisa cuando montan un pedido, calidad libera una orden o un pedido propio avanza.
+(function(){
+  var reloj=null,enVuelo=0,sello='',selloAvisos='',revisado=0,pidiendo=0,iguales=0,fallos=0,quien='',visto=null,cuenta={cerrar:0,programar:0};
+  var PASO={almacen:'está en Almacén',envasado:'está en Envasado',calidad:'está en Calidad',liberada:'ya lo liberó Calidad',cerrada:'se cerró con O2',terminada:'terminó el envasado'};
+  // Quien no tiene nada que atender solo pregunta mientras mira la pantalla.
+  function activo(){var i=window.poInfo;return !!(i&&i.verOrdenes&&window.apiSello&&!document.hidden&&(i.avisaOrdenes||(window.orVisible&&window.orVisible())));}
+  // 1 s; si lleva un minuto sin cambios, 2 s, y después 3 s. Con fallos espera cada vez más.
+  function espera(){return fallos?Math.min(30000,1000*Math.pow(2,fallos)):iguales<60?1000:iguales<240?2000:3000;}
+  function luego(ms){clearTimeout(reloj);reloj=setTimeout(vuelta,ms);}
+  function vuelta(){
+    if(!activo()){luego(2000);return;}
+    if(Date.now()-enVuelo<30000)return; // ya hay una pregunta en camino; si se pierde, se repite
+    var t=enVuelo=Date.now();luego(30000);
+    var enviado=window.apiSello(function(s){
+      if(t!==enVuelo)return;enVuelo=0;fallos=0;
+      if(s!==sello){sello=s;iguales=0;}else iguales++;
+      revisar();luego(espera());
+    },function(e){
+      if(t!==enVuelo)return;enVuelo=0;fallos++;
+      if(/SESION_EXPIRADA/.test(String(e&&e.message||e)))avisos(); // la llamada normal lleva al ingreso
+      luego(espera());
+    });
+    if(!enviado){enVuelo=0;luego(2000);}
+  }
+  // Pone al día lo que quedó atrás: la pantalla a la vista y los avisos.
+  function revisar(){
+    if(window.orVisible&&window.orVisible()&&window.orSello!==sello)window.orCargar();
+    // Cada 5 minutos aunque nada cambie: mantiene viva la sesión, como antes.
+    if(window.poInfo.avisaOrdenes&&(selloAvisos!==sello||Date.now()-revisado>300000))avisos();
+  }
+  function avisos(){
+    if(Date.now()-pidiendo<20000)return;pidiendo=Date.now(); // si falla, se reintenta en 20 s
+    window.apiRun().withSuccessHandler(function(a){pidiendo=0;revisado=Date.now();selloAvisos=a.sello;avisar(a);})
+      .withFailureHandler(function(){}).ordAlertas();
+  }
+  function avisar(a){
+    var u=window.poInfo&&window.poInfo.usuario;if(u!==quien){quien=u;visto=null;}
+    cuenta={cerrar:a.cerrar.length,programar:a.programar.length};pintar();
+    // Lo ya avisado no se vuelve a avisar (por ejemplo, un pedido al que le quitan el cruce).
+    var ahora={c:Object.assign({},visto&&visto.c),p:Object.assign({},visto&&visto.p),m:{}};
+    a.cerrar.forEach(function(x){ahora.c[x.id]=1;if(visto&&!visto.c[x.id])aviso('Calidad liberó '+x.texto+'. Falta cerrarla con la O2.');});
+    a.programar.forEach(function(x){ahora.p[x.id]=1;if(visto&&!visto.p[x.id]&&!x.mio)aviso('Nuevo pedido de facturación: '+x.texto);});
+    a.mios.forEach(function(x){
+      var v=x.estado+'|'+x.etapa,antes=visto&&visto.m[x.id];ahora.m[x.id]=v;
+      if(!antes||antes===v)return;
+      if(x.estado==='Rechazada')aviso('Tu pedido '+x.numero+' fue rechazado'+(x.motivo?': '+x.motivo:'.'));
+      else if(x.estado==='Programada'){var paso=antes.indexOf('Pendiente')===0?'fue programado':PASO[x.etapa];if(paso)aviso('Tu pedido '+x.numero+' '+paso+'.');}
+    });
+    visto=ahora;
+  }
+  // Número en el menú Producción y en la pestaña: lo que espera por esta persona.
+  function pintar(){
+    var n=window.poInfo?cuenta.programar+cuenta.cerrar:0,detalle=[];
+    if(cuenta.programar)detalle.push('Pedidos por programar: '+cuenta.programar);
+    if(cuenta.cerrar)detalle.push('Órdenes liberadas por cerrar: '+cuenta.cerrar);
+    [].forEach.call(document.querySelectorAll('#modNav button[data-mod="produccion"],.pd-nav button[data-pt="ped"]'),function(b){
+      var s=b.querySelector('.ds-pill');if(!s){s=document.createElement('span');s.className='ds-pill';s.style.cssText='margin-left:6px;background:#ffee00;color:#1b1b1b';b.appendChild(s);}
+      var t=String(n||'');if(s.textContent!==t)s.textContent=t;s.title=n?detalle.join(' · '):'';
+    });
+  }
+  function irAPedidos(){
+    var m=document.querySelector('#modNav button[data-mod="produccion"]');if(m)m.click();
+    var veces=0,t=setInterval(function(){
+      var b=document.querySelector('.pd-nav button[data-pt="ped"]');
+      if(b)b.click();
+      if(b||++veces>40||(window.poInfo&&window.poInfo.soloPedidos))clearInterval(t);
+    },250);
+  }
+  function aviso(texto){
+    var caja=document.getElementById('orAvisos');
+    if(!caja){caja=document.createElement('div');caja.id='orAvisos';caja.setAttribute('role','status');
+      caja.style.cssText='position:fixed;left:16px;bottom:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 32px))';document.body.appendChild(caja);}
+    var n=document.createElement('div'),p=document.createElement('div'),acc=document.createElement('div');
+    n.style.cssText='background:#1b1b1b;color:#fff;border-left:6px solid #ffee00;border-radius:10px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.25);font:14px/1.4 "Segoe UI",sans-serif;display:grid;gap:8px';
+    p.textContent=texto;acc.style.cssText='display:flex;gap:8px;justify-content:flex-end';
+    function boton(t,color,f){var b=document.createElement('button');b.type='button';b.textContent=t;b.style.cssText='font:700 13px "Segoe UI",sans-serif;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;'+color;b.onclick=function(){n.remove();if(f)f();};acc.appendChild(b);}
+    boton('Cerrar','background:#3a3a3a;color:#fff');boton('Ver','background:#ffee00;color:#1b1b1b',irAPedidos);
+    n.appendChild(p);n.appendChild(acc);caja.appendChild(n);
+    while(caja.children.length>4)caja.removeChild(caja.firstChild);
+    setTimeout(function(){n.remove();},20000);
+  }
+  window.orVigia={
+    ya:function(){iguales=0;fallos=0;vuelta();},
+    reiniciar:function(){sello=selloAvisos='';visto=null;quien='';revisado=pidiendo=0;cuenta={cerrar:0,programar:0};var c=document.getElementById('orAvisos');if(c)c.remove();pintar();}
+  };
+  window.orAlerta=pintar; // Producción repinta su barra de pestañas y pide que se ponga el número
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)window.orVigia.ya();});
+  document.addEventListener('pointerdown',function(){iguales=0;},true);
+  new MutationObserver(function(){pintar();}).observe(document.body,{attributes:true,attributeFilter:['data-mod']});
+  luego(1000);
+})();
+</script>

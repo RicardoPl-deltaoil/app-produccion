@@ -1,7 +1,7 @@
 // ===== App de producción (APK) · órdenes de envasado =====
 // Agregado 2026-12-18. Usa el mismo ingreso del portal (usuario y contraseña).
 // Guarda en la hoja propia PRODUCCION_PORTAL_REGISTRO (pestañas APP_ORDENES y APP_EVENTOS).
-// ERP_PLANTA no se toca.
+// ERP_PLANTA solo se toca si está PlantaErp y se prende desde el editor (ver ese archivo).
 //
 // Roles de planta (PortalConfig): jefe_produccion, supervisor, almacenista, envasado, calidad.
 // admin y control actúan como jefe de producción.
@@ -174,7 +174,10 @@ function plantaHoja_(nombre){
   if(!sh){sh=ss.insertSheet(nombre);sh.getRange(1,1,1,cols.length).setValues([cols]);sh.setFrozenRows(1);}
   return sh;
 }
-function plantaLeer_(){
+// '' mientras la app trabaja en APP_ORDENES; 'consulta' o 'completo' cuando trabaja sobre ERP_PLANTA (PlantaErp).
+function plantaErp_(){return typeof erpModo_==='function'?erpModo_():'';}
+function plantaLeer_(){return plantaErp_()?erpLeer_(true):plantaLeerApp_();}
+function plantaLeerApp_(){
   var sh=plantaHoja_('APP_ORDENES'),n=sh.getLastRow();if(n<2)return [];
   return sh.getRange(2,PLANTA_COLS_.length,n-1,1).getValues().map(function(r,i){var o=JSON.parse(r[0]);o._fila=i+2;return o;});
 }
@@ -187,7 +190,14 @@ function plantaFila_(o){
 }
 // lista = todas las órdenes ya con el cambio: se publica en la caché ANTES de escribir la hoja,
 // así los otros celulares lo ven en la siguiente consulta (~0,4 s) sin esperar a Sheets.
-function plantaGuardar_(o,lista){
+// antes: la orden como estaba (solo la necesita PlantaErp para escribir lo que cambió).
+function plantaGuardar_(o,lista,antes){
+  if(plantaErp_()){try{erpGuardar_(o,antes);}finally{plantaMarcar_();}}
+  else plantaGuardarApp_(o,lista);
+  // Histórico para análisis: si falla, la orden ya quedó guardada.
+  if(o.estado==='Cerrada'&&typeof histAnotar_==='function')try{histAnotar_([o]);}catch(e){console.warn('Histórico: '+e.message);}
+}
+function plantaGuardarApp_(o,lista){
   var pub=false;
   if(lista)try{var j=JSON.stringify(lista);if(j.length<95000){var c=CacheService.getScriptCache(),v=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     c.put('plantaOrd_'+v,j,600);c.put('plantaVer',v,21600);pub=true;}}catch(e){} // primero los datos, luego el sello
@@ -201,12 +211,14 @@ function plantaGuardar_(o,lista){
 function plantaCon_(lista,o){var x=JSON.parse(JSON.stringify(o)),hay=false;lista=lista.map(function(y){if(y.id===o.id){hay=true;return x;}return y;});if(!hay)lista.push(x);return lista;}
 // Sello de cambios: cada guardado cambia 'plantaVer'. La app pregunta cada ~1 s si cambió (barato, sin leer la hoja).
 function plantaMarcar_(){var v=Date.now().toString(36)+Math.random().toString(36).slice(2,6);CacheService.getScriptCache().put('plantaVer',v,21600);return v;}
-function plantaVer_(){return CacheService.getScriptCache().get('plantaVer')||plantaMarcar_();}
+// Sobre ERP_PLANTA el sello también cambia cuando escribe la app de siempre.
+function plantaVer_(){var v=CacheService.getScriptCache().get('plantaVer')||plantaMarcar_();return plantaErp_()?v+'.'+erpSello_():v;}
 function plantaVer(){plantaRol_();return plantaVer_();}
 // Portal en modo prueba: pregunta cada ~1 s si la app cambió (no lee hojas).
 function prodVerApp(){prodRole_();return plantaVer_();}
 // Lectura para mostrar (no para guardar): usa caché atada al sello, así nunca queda vieja.
 function plantaLeerRapido_(){
+  if(plantaErp_()){var k='erpLista_'+plantaVer_(),x=prodCacheGet_(k);if(!x){x=erpLeer_(false);prodCachePut_(k,x,30);}return x;}
   var c=CacheService.getScriptCache(),v=plantaVer_(),hit=c.get('plantaOrd_'+v);if(hit)return JSON.parse(hit);
   var l=plantaLeer_(),j=JSON.stringify(l);if(j.length<95000)try{c.put('plantaOrd_'+v,j,600);}catch(e){}
   return l;
@@ -312,13 +324,17 @@ function plantaCrearOrden(p){
   // Empaque y REFERENCIAS fuera del bloqueo (salen de caché si el jefe ya vio el formulario).
   var empaque=[],ref={};try{empaque=plantaEmpaqueProducto({codigo:p.codigo,plan:p.plan});}catch(e){}
   try{ref=plantaReferencia_(p.codigo);}catch(e){}
+  var erp=plantaErp_();
+  if(erp){erpPermitir_('crear');if(!ref.refNombre)throw new Error('Ese producto no está en REFERENCIAS de ERP_PLANTA. Créalo en la app de siempre.');}
   var lock=prodLock_();
   try{
-    if(plantaYaHecho_(p.k)){var ya=plantaLeer_().filter(function(o){return o.id===p.id;})[0];if(ya){delete ya._fila;return ya;}}
-    var d=JSON.parse(JSON.stringify(p));d.id=String(p.id||Utilities.getUuid()).slice(0,40);d.numero=plantaNumero_();d.empaque=empaque;
+    if(plantaYaHecho_(p.k)){var ya=plantaLeer_().filter(function(o){return o.id===p.id||(!!p.id&&o.appId===p.id);})[0];if(ya){delete ya._fila;return ya;}}
+    var d=JSON.parse(JSON.stringify(p));d.id=String(p.id||Utilities.getUuid()).slice(0,40);d.numero=erp?'':plantaNumero_();d.empaque=empaque;
+    if(erp)d.id=d.numero=erpNuevoId_(erpColA_(erpHoja_('PROGRAMACION')));
     d.refNombre=ref.refNombre||'';d.refPP=ref.refPP||'';d.factorGalones=ref.factorGalones;
     var r=plantaAplicar_(CURRENT_ROLE_,CURRENT_USER_,null,'crear',d,Date.now());
-    plantaGuardar_(r.orden,plantaCon_(plantaLeerRapido_(),r.orden));plantaEvento_(r.orden,'crear',p.k,{plan:r.orden.plan,asignados:r.orden.asignados});
+    if(erp){r.orden.appId=String(p.id||'').slice(0,40);r.orden.producto=r.orden.refNombre;}
+    plantaGuardar_(r.orden,erp?null:plantaCon_(plantaLeerRapido_(),r.orden));plantaEvento_(r.orden,'crear',p.k,{plan:r.orden.plan,asignados:r.orden.asignados});
     return r.orden;
   }finally{lock.releaseLock();}
 }
@@ -326,12 +342,13 @@ function plantaAccion(p){
   var rol=plantaRol_();p=p||{};var acc=String(p.accion||'');if(acc==='crear')throw new Error('Usa crear orden.');
   var lock=prodLock_();
   try{
-    var todas=plantaLeer_(),o=todas.filter(function(x){return x.id===String(p.id||'');})[0];if(!o)throw new Error('No existe la orden.');
+    var id=String(p.id||''),todas=plantaLeer_(),o=todas.filter(function(x){return x.id===id||(!!id&&x.appId===id);})[0];if(!o)throw new Error('No existe la orden.');
     if(plantaYaHecho_(p.k)){delete o._fila;return plantaRecortar_(rol,o);}
+    if(plantaErp_())erpPermitir_(acc);
     if(acc==='reasignar'||acc==='iniciar')plantaValidarOperarios_(p.operarios);
     if(acc==='reasignar'){var env=plantaUsuariosRol_('envasado');(p.asignados||[]).forEach(function(u){if(env.indexOf(String(u).toLowerCase())<0)throw new Error('El usuario '+u+' no es envasador activo.');});}
     var fila=o._fila,r=plantaAplicar_(rol,CURRENT_USER_,o,acc,p,Date.now());r.orden._fila=fila;
-    plantaGuardar_(r.orden,plantaCon_(todas,r.orden));plantaEvento_(r.orden,acc,p.k,r.detalle);
+    plantaGuardar_(r.orden,plantaCon_(todas,r.orden),o);plantaEvento_(r.orden,acc,p.k,r.detalle);
     delete r.orden._fila;return plantaRecortar_(rol,r.orden);
   }finally{lock.releaseLock();}
 }
@@ -377,6 +394,7 @@ function adminCrearUsuariosPlantaPrueba(){
 }
 function adminProbarAppPlanta(){
   requireOwnerEditor_();ensurePortalConfig_();
+  if(plantaErp_())throw new Error('Apaga primero el modo ERP_PLANTA (adminErpApagar): esta prueba crea órdenes.');
   var log=[],ok=function(c,m){log.push((c?'OK   ':'FALLA ')+m);if(!c)throw new Error(m);},tok={},claves={};
   var post=function(req){req.app='produccion';return plantaDoPost_(req);};
   var llamar=function(u,fn,arg){return post({a:'rpc',token:tok[u],fn:fn,args:[arg||{}]});};

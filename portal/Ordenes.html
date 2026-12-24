@@ -1,0 +1,418 @@
+<style>
+.or{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);color:#17202a}
+.or>section,.or>div{min-width:0}
+.or [hidden]{display:none!important}
+.or h2{margin:0 0 10px;font-size:18px;color:#17202a}
+.or .ord{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.or .etapas{display:flex;gap:2px;flex-wrap:wrap;border-bottom:2px solid #e4e7ec;margin-bottom:12px}
+.or .etapa{font:700 14px "Segoe UI",sans-serif;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;cursor:pointer;color:#667085;display:flex;gap:8px;align-items:center}
+.or .etapa b{min-width:20px;padding:0 6px;border-radius:10px;background:#eef0f4;color:#17202a;font-size:12px;line-height:20px;text-align:center}
+.or .etapa[aria-selected="true"]{color:#17202a;border-bottom-color:#e30613}
+.or .etapa.conaviso{color:#b42318}.or .etapa.conaviso b{background:#e30613;color:#fff}
+.or .aviso{background:#fff5a8;border:1px solid #e6c700;border-radius:12px;padding:12px 14px;font-weight:700;color:#5f3d00}
+.or #orResumen{margin-bottom:10px}
+.or .lista{display:grid;gap:10px}
+.or .o{border:1px solid #e4e7ec;border-radius:12px;padding:12px;display:grid;gap:6px;background:#fff;font-size:13px}
+.or .o.porprogramar{border-color:#fdb022;border-left-width:5px}
+.or .o.liberada{border-color:#e6c700;border-left:6px solid #e30613;background:#fffdf0}
+.or .ya{font-weight:700;color:#175cd3}
+.or .dif{font-weight:700;color:#b54708}
+.or .cab{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between}
+.or .nom{font-size:14px;font-weight:700}
+.or small,.or .gris{color:#667085}
+.or .ped{font-weight:700;color:#175cd3}
+.or .est{font-weight:700;border-radius:20px;padding:3px 10px;font-size:12px;white-space:nowrap}
+.or .est.porprogramar,.or .est.almacen{background:#fff5a8;color:#5f3d00}.or .est.envasado{background:#d1e9ff;color:#175cd3}.or .est.calidad{background:#ebe9fe;color:#5925dc}
+.or .est.liberada,.or .est.terminada,.or .est.programada{background:#dcfae6;color:#05603a}.or .est.cerrada,.or .est.anulada{background:#eef0f4;color:#475467}.or .est.rechazada{background:#fee4e2;color:#912018}
+.or .fuente{font-size:11px;border:1px solid #d0d5dd;border-radius:6px;padding:1px 6px;color:#667085;margin-right:6px}
+.or .rev{display:flex;gap:18px;flex-wrap:wrap;background:#f9fafb;border-radius:10px;padding:10px}
+.or .rev div{display:grid}
+.or .rev b{font-size:18px}
+.or .acc{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.or .det{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:#f9fafb;padding:12px;border-radius:12px}
+.or label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#667085;min-width:0}
+.or .acc label,.or .det label{flex:1 1 150px;max-width:320px}
+.or .det label.largo{flex:1 1 380px;max-width:640px}
+.or .det .ancho{flex-basis:100%}
+.or input,.or select{font:inherit;font-size:16px;font-weight:400;color:#17202a;border:1px solid #d0d5dd;border-radius:10px;padding:9px 10px;background:#fff;width:100%;box-sizing:border-box;min-width:0}
+.or form.nueva{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.or form.nueva .doble{grid-column:span 2}
+.or .ancho{grid-column:1/-1}
+.or .buscar{margin-bottom:10px;max-width:360px}
+.or .filtro{margin-bottom:10px;align-items:end}.or .filtro label{flex:0 1 180px}.or .filtro a{padding:11px 4px;color:#175cd3;font-weight:700}
+.or .btn{font:700 13px "Segoe UI",sans-serif;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;background:#e30613;color:#fff}
+.or .btn.g{background:#eef0f4;color:#17202a}
+.or .btn:disabled{opacity:.5;cursor:wait}
+.or .err{color:#b42318;font-weight:700;font-size:13px}
+.or .err:empty{display:none}
+.or .tw{overflow-x:auto}
+.or table{width:100%;border-collapse:collapse;font-size:13px}
+.or th{background:#fff5a8;text-align:left;padding:8px;font-size:12px}
+.or td{padding:8px;border-bottom:1px solid #ececec;vertical-align:top}
+.or ol.tiempos{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.or ol.tiempos li{flex:1 1 130px;display:grid;align-content:start;gap:2px;border-top:3px solid #12b76a;padding-top:6px}
+.or ol.tiempos li.falta{border-top-color:#e4e7ec;color:#667085}
+.or ol.tiempos b{font-size:13px}
+.or .cerro{border:1px solid #6ce9a6;background:#f6fef9;border-radius:12px;padding:12px;display:grid;gap:10px;margin-bottom:12px}
+@media (min-width:900px){.or .o.corta{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);column-gap:28px;align-items:center}}
+@media (max-width:800px){.or form.nueva{grid-template-columns:minmax(0,1fr)}.or form.nueva .doble{grid-column:auto}}
+</style>
+<div class="or" id="orRaiz">
+  <div class="err" id="orErr" role="alert"></div>
+  <small id="orEstado" role="status" hidden>Mostrando lo último visto en este equipo. Actualizando…</small>
+  <section class="panel" id="orNueva" hidden>
+    <h2>Nuevo pedido a producción</h2>
+    <form class="nueva" id="orForm" novalidate>
+      <label class="doble">Producto<input id="orProd" list="orProductos" autocomplete="off" placeholder="Escribe parte del nombre o el código"><datalist id="orProductos"></datalist></label>
+      <label>Cantidad (unidades)<input id="orCant" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>Fecha requerida<input id="orFecha" type="date"></label>
+      <label class="doble">Cliente o número de pedido<input id="orCli" maxlength="120"></label>
+      <label class="doble">Nota (opcional)<input id="orNota" maxlength="300"></label>
+      <div><button class="btn" id="orEnviar" type="submit">Enviar pedido</button></div>
+      <div class="err ancho" id="orFormErr" role="alert"></div>
+    </form>
+  </section>
+  <section class="panel" id="orPed" hidden>
+    <h2 id="orPedTit">Pedidos</h2>
+    <div class="lista" id="orPedidos"></div>
+  </section>
+  <div class="ord" id="orOrd" hidden>
+    <section class="panel">
+      <h2>Órdenes de producción</h2>
+      <div id="orRecien"></div>
+      <div class="etapas" id="orEtapas" role="tablist"></div>
+      <input class="buscar" id="orBuscar" type="search" placeholder="Buscar producto, orden o cliente" aria-label="Buscar orden">
+      <div id="orHist" class="acc filtro" hidden>
+        <label>Cerradas desde<input type="date" id="orDesde"></label>
+        <label>Hasta<input type="date" id="orHasta"></label>
+        <button type="button" class="btn" data-or-hist="1">Ver histórico</button>
+        <button type="button" class="btn g" data-or-recientes="1" id="orRecientes" hidden>Volver a los últimos 30 días</button>
+        <a id="orHoja" target="_blank" rel="noopener" hidden>Abrir la hoja HISTORICO_ORDENES</a>
+      </div>
+      <div class="err" id="orHistErr" role="alert"></div>
+      <div id="orResumen"></div>
+      <div class="lista" id="orLista"></div>
+      <div class="tw" id="orCerradas" hidden></div>
+    </section>
+  </div>
+  <div class="panel" id="orCargando">Cargando pedidos y órdenes…</div>
+</div>
+<script>
+// Vive dentro de Producción: los atributos son data-or-* para no chocar con los clics de esa pantalla.
+(function(){
+  var D=null,tab='liberada',verTodos=false,pedAb=null,ordAb=null,recien=null,historico=null,ocupado=false,turno=0,idNuevo=nuevoId(),productos='';
+  // Pestañas de las órdenes. Las liberadas van primero y abiertas: son las que hay que cerrar.
+  var ETAPAS=[['liberada','Liberadas','Calidad ya las liberó, falta la O2.'],['almacen','Almacén','Pendiente por empaque.'],['envasado','Envasado','Por iniciar o en proceso.'],['calidad','Calidad','Esperando dictamen.'],['cerrada','Cerradas','Cerradas con O2 en los últimos 30 días, con lo que tardó cada paso.']];
+  var NOMBRES={almacen:'Almacén',envasado:'Envasado',calidad:'Calidad',liberada:'Liberada',cerrada:'Cerrada',terminada:'Terminada'};
+  function $(id){return document.getElementById(id);}
+  function nuevoId(){return 'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+  function h(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function fecha(v){var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return m[3]+'/'+m[2]+'/'+m[1];
+    return v?new Date(v).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';}
+  function llamar(fn,arg,ok,mal){
+    var r=window.apiRun().withSuccessHandler(ok).withFailureHandler(function(e){mal(String(e&&e.message||e).replace(/^(Error: )+/,''));});
+    if(arg===undefined)r[fn]();else r[fn](arg);
+  }
+  // Copia cifrada de lo último visto en este equipo (la misma caché del portal); se borra al cerrar sesión.
+  var copia=window.poLocal&&window.poInfo?JSON.stringify([window.poInfo.usuario,window.poInfo.rol,'ordInicio']):'';
+  var cargando=0,noAntes=0,fallos=0,alDia=false;
+  function recibir(r){
+    D=r;window.orSello=r.sello;$('orErr').textContent=D.aviso||'';$('orEstado').hidden=true;pintar();
+    if(copia)window.poLocal.guardar(copia,r);
+    // La copia diaria al histórico va aparte, para no demorar la pantalla.
+    if(!alDia){alDia=true;llamar('ordAlDia',undefined,function(){},function(){});}
+  }
+  function fallo(m){
+    noAntes=Date.now()+Math.min(60000,2000*Math.pow(2,fallos++));
+    if($('orRaiz'))$('orErr').textContent='No se pudo actualizar: '+m;
+  }
+  // Se llama cuando el sello cambió. forzar: después de guardar algo, lo que venga en camino ya es viejo.
+  function cargar(forzar){
+    if(!$('orRaiz')||ocupado)return;
+    if(!forzar&&(Date.now()-cargando<60000||Date.now()<noAntes))return; // ya viene en camino, o acaba de fallar
+    var t=++turno;cargando=Date.now();
+    llamar('ordInicio',undefined,function(r){if(t!==turno)return;cargando=0;fallos=0;if(!ocupado&&$('orRaiz'))recibir(r);},
+      function(m){if(t!==turno)return;cargando=0;fallo(m);});
+  }
+  // En qué va una orden, en una frase.
+  function detalle(o){
+    var desde=/^\d{1,2}:\d{2}/.test(o.inicio)?'las '+String(o.inicio).replace(/^(\d{1,2}:\d{2}).*/,'$1'):fecha(o.inicio);
+    if(o.etapa==='almacen')return o.material==='Por aprobar'?'Empaque alistado, falta que el jefe lo acepte':'Empaque sin alistar';
+    if(o.etapa==='envasado'){
+      if(o.estado==='Programada')return 'Empaque listo, por iniciar';
+      if(o.estado==='Pausada')return 'Pausada: '+o.pausa;
+      return 'En proceso'+(o.inicio?' desde '+desde:'')+(o.origen==='app'&&o.material!=='Listo'?' · empaque sin confirmar':'');
+    }
+    if(o.etapa==='calidad')return 'Enviada a calidad el '+fecha(o.fin)+' con '+o.hechas+' unidades';
+    if(o.etapa==='liberada')return 'Calidad dictaminó el '+fecha(o.calidadEn)+' ('+o.calidadPor+'): '+o.aprobadas+' aprobadas de '+o.hechas;
+    if(o.etapa==='cerrada')return o.aprobadas+' aprobadas de '+o.hechas+' · O2 '+o.o2;
+    return 'Envasado terminado'+(o.fin?' el '+fecha(o.fin):'')+(o.hechas?' con '+o.hechas+' unidades':'');
+  }
+  /* ---------- Tiempos de cada paso ---------- */
+  function dura(a,b){
+    var m=Math.round((Date.parse(b)-Date.parse(a))/60000);if(!(m>=0))return '';
+    var d=Math.floor(m/1440),hh=Math.floor(m%1440/60),mm=m%60;
+    return d?d+' d'+(hh?' '+hh+' h':''):hh?hh+' h'+(mm?' '+mm+' min':''):mm+' min';
+  }
+  // Solo la hora cuando es el mismo día que la referencia.
+  function hora(v,ref){
+    var f=fecha(v),dia=f.split(',')[0];
+    return ref&&fecha(ref).split(',')[0]===dia?f.slice(dia.length+1).trim():f;
+  }
+  // pasos: [nombre, hora, nota]. Sin hora: "Sin registro" si un paso posterior ya pasó, si no "Pendiente".
+  function cronologia(pasos){
+    return '<ol class="tiempos">'+pasos.map(function(p,i){
+      var luego=pasos.slice(i+1).some(function(x){return x[1];});
+      return '<li class="'+(p[1]?'':'falta')+'"><small>'+p[0]+'</small><b>'+(p[1]?fecha(p[1]):luego?'Sin registro':'Pendiente')+'</b>'+(p[2]?'<small>'+h(p[2])+'</small>':'')+'</li>';}).join('')+'</ol>';
+  }
+  function envasado(t){return t.inicio&&t.fin?dura(t.inicio,t.fin)+(t.pausaMin?' ('+t.pausaMin+' min en pausa)':''):'';}
+  function pasosOrden(o){
+    var t=o.tiempos||{};
+    return [['Programada',t.programada,''],
+      ['Material alistado',t.alistado,t.alistado&&t.programada?'Almacén tardó '+dura(t.programada,t.alistado):''],
+      ['Envasado terminado',t.fin,envasado(t)?'Empezó '+hora(t.inicio,t.fin)+', duró '+envasado(t):''],
+      ['Liberada por calidad',t.calidad,t.calidad&&t.fin?dura(t.fin,t.calidad)+' en calidad':''],
+      ['Cerrada con O2',t.o2,t.o2&&t.calidad?dura(t.calidad,t.o2)+' después de liberada':'']];
+  }
+  // Las horas de un pedido, desde que se montó. Cada paso dice cuánto pasó desde el anterior.
+  function pasosPedido(s){
+    var o=s.orden,t=(o&&o.tiempos)||{};
+    var pasos=[['Pedido',s.creadoEn]];
+    if(s.estado==='Rechazada'||s.estado==='Anulada')pasos.push([s.estado==='Rechazada'?'Rechazado':'Anulado',s.decididoEn]);
+    else{
+      pasos.push([s.cruce?'Cruzado':'Programado',s.estado==='Programada'?s.decididoEn:''],['Envasado terminado',t.fin]);
+      if(!o||o.origen!=='erp')pasos.push(['Liberado por calidad',t.calidad],['O2',t.o2]);
+    }
+    var antes='';
+    pasos.forEach(function(p){var d=p[1]&&antes?dura(antes,p[1]):'';p[2]=d&&d!=='0 min'?'+'+d:'';if(p[1])antes=p[1];});
+    return pasos;
+  }
+  function insignia(clase,texto){return '<span class="est '+clase+'">'+texto+'</span>';}
+  function origen(o){return o.origen==='erp'?'<span class="fuente" title="Orden de ERP_PLANTA: no registra calidad ni O2">ERP_PLANTA</span>':'';}
+
+  /* ---------- Cruce con una orden que ya existe ---------- */
+  function num(v){var n=Number(String(v).replace(/[.,](?=\d{3}(\D|$))/g,'').replace(',','.'));return n>0?n:0;}
+  function norm(t){return String(t||'').replace(/\s+/g,' ').trim().toUpperCase();}
+  function activa(o){return o.etapa!=='cerrada'&&o.etapa!=='terminada';}
+  // Órdenes activas del mismo producto, de cualquier cantidad (el servidor lo vuelve a comprobar).
+  function candidatas(s){return (D.ordenes||[]).filter(function(o){return activa(o)&&((o.codigo&&o.codigo===s.codigo)||norm(o.producto)===norm(s.producto));});}
+  function opcion(o){return o.numero+' · '+o.plan+' und · '+NOMBRES[o.etapa]+(o.fecha?' · '+fecha(o.fecha):'')+(o.pedidas?' · ya tiene '+o.pedidas+' und pedidas':'');}
+  function cruceTexto(s,o){
+    var plan=o?num(o.plan):0;if(!plan)return '';
+    var usado=o.pedidas||0,falta=s.cantidad-Math.max(0,plan-usado);
+    return 'La orden es de '+plan+' und'+(usado?' y ya tiene '+usado+' pedidas':'')+'. Este pedido es de '+s.cantidad+': '+(falta>0?'faltan '+falta+'.':falta<0?'sobran '+(-falta)+'.':'alcanza justo.');
+  }
+  // Si la orden no es de la misma cantidad que lo pedido, se dice.
+  function diferencia(s){
+    var o=s.orden,plan=o?num(o.plan):0;if(!plan)return '';
+    var total=o.pedidas||s.cantidad;
+    if(total>plan)return 'La orden es de '+plan+' und y '+(total>s.cantidad?'sus pedidos suman '+total:(D.decide?'pidieron ':'pediste ')+total)+': faltan '+(total-plan)+'.';
+    return plan!==s.cantidad?'La orden es de '+plan+' und.':'';
+  }
+  function puedeDescruzar(s){return D.decide&&s.estado==='Programada'&&!!s.cruce&&!(s.orden&&!activa(s.orden));}
+
+  /* ---------- Pedidos de facturación ---------- */
+  function pedido(s){
+    var o=s.orden,clase,texto,linea='';
+    if(s.estado==='Pendiente'){clase='porprogramar';texto='Por programar';}
+    else if(s.estado==='Rechazada'){clase='rechazada';texto='Rechazado';linea='Motivo: '+s.motivo;}
+    else if(s.estado==='Anulada'){clase='anulada';texto='Anulado';}
+    else if(o){clase=o.etapa;texto=NOMBRES[o.etapa];linea=detalle(o);}
+    else{clase='programada';texto='Programado';linea='No se encuentra la orden en la planta';}
+    var t='<article class="o '+(s.estado==='Pendiente'?'porprogramar':'')+'"><div class="cab"><div><div class="nom">'+h(s.producto)+' · '+h(s.cantidad)+' und</div><small>'+h(s.numero)+' · '+h(s.cliente)+' · para el '+fecha(s.fechaRequerida)+' · pidió '+h(s.creadoPor)+'</small></div>'+insignia(clase,texto)+'</div>';
+    if(s.nota)t+='<div class="gris">'+h(s.nota)+'</div>';
+    if(s.estado==='Programada')t+='<div>'+(o?origen(o):'')+'<span class="gris">'+(s.cruce?'Cruzado con una orden que ya estaba, para el ':'Programado para el ')+fecha(s.fechaProgramada)+(s.ordenId?' · orden '+h(o?o.numero:s.ordenId):'')+'</span></div>';
+    if(linea)t+='<div><b>'+h(linea)+'</b></div>';
+    if(s.estado==='Programada'&&diferencia(s))t+='<div class="dif">'+h(diferencia(s))+'</div>';
+    // Las horas: en lo que falta por programar solo le sirven a quien pidió.
+    if(!(D.decide&&s.estado==='Pendiente')){
+      t+=cronologia(pasosPedido(s));
+      if(o&&o.tiempos&&o.tiempos.o2)t+='<div><b>Desde el pedido hasta la O2: '+dura(s.creadoEn,o.tiempos.o2)+'</b></div>';
+      if(o&&o.origen==='erp')t+='<small>Las órdenes de ERP_PLANTA todavía no registran calidad ni O2.</small>';
+    }
+    var abierto=pedAb&&pedAb.id===s.id;
+    if(s.estado!=='Pendiente'){
+      if(!puedeDescruzar(s))return t+'</article>';
+      return t+(abierto?formulario(s):'<div class="acc"><button type="button" class="btn g" data-or-acc="descruzar" data-or-id="'+h(s.id)+'">Quitar cruce</button></div>')+'</article>';
+    }
+    var hay=D.decide?candidatas(s).length:0;
+    if(hay)t+='<div class="ya">Ya hay '+(hay===1?'una orden activa':hay+' órdenes activas')+' de este producto.</div>';
+    if(abierto)return t+formulario(s)+'</article>';
+    var acc='';
+    function boton(a,texto,gris){return '<button type="button" class="btn'+(gris?' g':'')+'" data-or-acc="'+a+'" data-or-id="'+h(s.id)+'">'+texto+'</button>';}
+    if(D.decide)acc+=boton('programar','Programar')+(hay?boton('cruzar','Cruzar con una orden'):'')+boton('rechazar','Rechazar',true);
+    if(D.pide&&s.creadoPor===D.usuario)acc+=boton('anular','Anular',true);
+    return t+(acc?'<div class="acc">'+acc+'</div>':'')+'</article>';
+  }
+  function formulario(s){
+    var a=pedAb.accion,t='<div class="det">',nota='';
+    if(a==='programar'){
+      t+='<label>Fecha de producción<input type="date" id="orPF" min="'+D.hoy+'" value="'+(s.fechaRequerida>=D.hoy?h(s.fechaRequerida):D.hoy)+'"></label>'
+        +'<label>Herramienta<select id="orPH"><option value="">Sin definir</option>'+(D.herramientas||[]).map(function(x){return '<option>'+h(x)+'</option>';}).join('')+'</select></label>'
+        +'<label>Prioridad<input type="number" id="orPP" min="1" max="99" step="1"></label>'
+        +'<button type="button" class="btn" data-or-ok="1">Confirmar programación</button>';
+    }else if(a==='cruzar'){
+      var c=candidatas(s);
+      t+='<label class="largo">Orden que ya existe<select id="orPC">'+c.map(function(o){return '<option value="'+h(o.id)+'">'+h(opcion(o))+'</option>';}).join('')+'</select></label>'
+        +'<button type="button" class="btn" data-or-ok="1">Confirmar cruce</button>';
+      nota='<div class="dif ancho" id="orPD">'+h(cruceTexto(s,c[0]))+'</div>';
+    }else if(a==='rechazar'){
+      t+='<label>Motivo del rechazo<input id="orPM" maxlength="300"></label><button type="button" class="btn" data-or-ok="1">Confirmar rechazo</button>';
+    }else if(a==='descruzar'){
+      t+='<span>'+h(s.numero)+' vuelve a Por programar. La orden no cambia.</span><button type="button" class="btn" data-or-ok="1">Sí, quitar el cruce</button>';
+    }else t+='<span>¿Anular '+h(s.numero)+'?</span><button type="button" class="btn" data-or-ok="1">Sí, anular</button>';
+    return t+'<button type="button" class="btn g" data-or-cerrar="1">Cancelar</button>'+nota+'<div class="err ancho" id="orPE" role="alert"></div></div>';
+  }
+  // conserva: en la actualización automática no se repinta un formulario que se está llenando.
+  function pintarPedidos(conserva){
+    var L=D.solicitudes;$('orPed').hidden=!L;if(!L)return;
+    var pend=L.filter(function(s){return s.estado==='Pendiente';}).length;
+    $('orPedTit').textContent=(D.decide?'Pedidos de facturación':'Mis pedidos')+(pend?' · '+pend+' por programar':'');
+    if(pedAb&&!L.some(function(s){return s.id===pedAb.id&&(pedAb.accion==='descruzar'?puedeDescruzar(s):s.estado==='Pendiente');}))pedAb=null;
+    if(conserva&&pedAb&&$('orPE'))return;
+    // Primero lo que falta por programar, luego lo que va en planta y al final lo terminado, rechazado o anulado.
+    function peso(s){if(s.estado==='Pendiente')return 0;if(s.estado!=='Programada')return 3;var e=s.orden&&s.orden.etapa;return e==='cerrada'||e==='terminada'?2:1;}
+    L=L.slice().sort(function(a,b){return peso(a)-peso(b);});
+    // Quien ya ve las órdenes abajo solo necesita arriba los pedidos por programar.
+    var corta=!!D.ordenes&&!verTodos,ver=corta?L.slice(0,pend):L;
+    var t=ver.length?ver.map(pedido).join(''):'<small>'+(L.length?'No hay pedidos por programar.':'Todavía no hay pedidos.')+'</small>';
+    if(D.ordenes&&L.length>pend)t+='<div class="acc"><button type="button" class="btn g" data-or-todos="1">'+(verTodos?'Ver solo los pendientes':'Ver los demás pedidos ('+(L.length-pend)+')')+'</button></div>';
+    $('orPedidos').innerHTML=t;
+  }
+
+  /* ---------- Órdenes por etapa ---------- */
+  function orden(o){
+    var t='<article class="o '+(o.etapa==='liberada'?'liberada':'corta')+'"><div class="cab"><div><div class="nom">'+h(o.producto)+'</div><small>'+h(o.numero)+(o.codigo?' · '+h(o.codigo):'')+' · '+h(o.plan)+' unidades'
+      +(o.fecha?' · '+fecha(o.fecha):'')+(o.lote?' · lote '+h(o.lote):'')+'</small>'+(o.pedido?'<div class="ped">'+(o.npedidos>1?'Pedidos ':'Pedido ')+h(o.pedido)+'</div>':'')+'</div>'+insignia(o.etapa,NOMBRES[o.etapa])+'</div><div class="gris">'+origen(o)+h(detalle(o))+'</div>';
+    if(o.etapa!=='liberada')return t+'</article>';
+    t+='<div class="rev"><div><small>Programadas</small><b>'+h(o.plan)+'</b></div><div><small>Envasadas</small><b>'+h(o.hechas)+'</b></div><div><small>Aprobadas</small><b>'+h(o.aprobadas)+'</b></div><div><small>Rechazadas</small><b>'+h(o.rechazadas)+'</b></div></div>';
+    if(o.motivoRechazo)t+='<div>Motivo del rechazo: '+h(o.motivoRechazo)+'</div>';
+    if(o.notaCierre)t+='<div>Nota de envasado: '+h(o.notaCierre)+'</div>';
+    if(!D.cierra)return t+'</article>';
+    if(ordAb&&ordAb.id===o.id){
+      t+='<form class="acc" data-or-id="'+h(o.id)+'"><label>O2 (número de la orden en SIIGO)<input id="orO2" maxlength="40" autocomplete="off" value="'+h(ordAb.o2)+'"></label>'
+        +'<button class="btn" type="submit">Cerrar orden</button><button class="btn g" type="button" data-or-cancelar="1">Cancelar</button></form><div class="err" id="orOE" role="alert">'+h(ordAb.error)+'</div>';
+    }else t+='<div class="acc"><button type="button" class="btn" data-or-abrir="'+h(o.id)+'">Cerrar con O2</button></div>';
+    return t+'</article>';
+  }
+  // Registro de las cerradas: cuánto tardó cada paso y a qué hora terminó.
+  function tabla(c){
+    function celda(valor,nota){return '<td>'+(valor||'<span class="gris">sin registro</span>')+(nota?'<br><small>'+nota+'</small>':'')+'</td>';}
+    return '<table><tr><th>Orden</th><th>O2</th><th>Programada</th><th>Almacén</th><th>Envasado</th><th>Calidad</th><th>Por O2</th><th>Total</th></tr>'+c.map(function(o){
+      var t=o.tiempos||{};
+      return '<tr><td><b>'+h(o.numero)+'</b><br>'+h(o.producto)+'<br><small>'+h(o.aprobadas)+' de '+h(o.hechas)+' aprobadas</small></td>'
+        +'<td><b>'+h(o.o2)+'</b><br><small>'+h(o.o2Por)+'</small></td>'
+        +celda(fecha(t.programada))
+        +celda(t.alistado?dura(t.programada,t.alistado):'',t.alistado?'listo '+hora(t.alistado,t.programada):'')
+        +celda(t.inicio&&t.fin?dura(t.inicio,t.fin):'',t.inicio&&t.fin?hora(t.inicio,t.programada)+' a '+hora(t.fin,t.inicio)+(t.pausaMin?' · '+t.pausaMin+' min en pausa':''):'')
+        +celda(t.calidad&&t.fin?dura(t.fin,t.calidad):'',t.calidad?'liberó '+hora(t.calidad,t.fin):'')
+        +celda(t.o2&&t.calidad?dura(t.calidad,t.o2):'',t.o2?'cerrada '+hora(t.o2,t.calidad):'')
+        +celda(t.o2&&t.programada?'<b>'+dura(t.programada,t.o2)+'</b>':'')+'</tr>';}).join('')+'</table>';
+  }
+  // Lo que se muestra al cerrar una orden.
+  function resumenCierre(o){
+    var t=o.tiempos||{};
+    return '<div class="cerro" role="status"><div class="cab"><div class="nom">✓ '+h(o.numero)+' · '+h(o.producto)+', cerrada con la O2 '+h(o.o2)+'</div><button type="button" class="btn g" data-or-listo="1">Entendido</button></div>'
+      +cronologia(pasosOrden(o))+(t.programada&&t.o2?'<div><b>Total desde que se programó: '+dura(t.programada,t.o2)+'</b></div>':'')+'</div>';
+  }
+  function pintarOrdenes(conserva){
+    $('orOrd').hidden=!D.ordenes;if(!D.ordenes)return;
+    var q=$('orBuscar').value.trim().toLowerCase(),enCerradas=tab==='cerrada';
+    function coincide(o){return (o.producto+' '+o.numero+' '+o.codigo+' '+o.pedido+' '+o.o2).toLowerCase().indexOf(q)>=0;}
+    var activas=D.ordenes.filter(activa);
+    var cerradas=D.ordenes.filter(function(o){return o.etapa==='cerrada';}).sort(function(a,b){return String(b.o2En).localeCompare(String(a.o2En));});
+    function cuantas(e){return e==='cerrada'?cerradas.length:activas.filter(function(o){return o.etapa===e;}).length;}
+    var liberadas=cuantas('liberada');
+    $('orRecien').innerHTML=recien?resumenCierre(recien):'';
+    $('orEtapas').innerHTML=ETAPAS.map(function(e){var n=cuantas(e[0]);
+      return '<button type="button" role="tab" class="etapa'+(e[0]==='liberada'&&n?' conaviso':'')+'" data-or-e="'+e[0]+'" aria-selected="'+(tab===e[0])+'">'+e[1]+'<b>'+n+'</b></button>';}).join('');
+    // Al buscar se miran todas las etapas, para encontrar un pedido sin saber dónde va.
+    var ver=enCerradas?[]:activas.filter(function(o){return q?coincide(o):o.etapa===tab;});
+    var cer=enCerradas?(historico?historico.ordenes:cerradas).filter(function(o){return !q||coincide(o);}):[];
+    var resumen='<small>'+ETAPAS.filter(function(e){return e[0]===tab;})[0][2]+'</small>';
+    $('orHist').hidden=!enCerradas;$('orRecientes').hidden=!historico;
+    $('orHoja').hidden=!D.hojaHistorico;if(D.hojaHistorico)$('orHoja').href=D.hojaHistorico;
+    if(enCerradas&&historico)resumen='<small>'+historico.total+(historico.total===1?' orden cerrada':' órdenes cerradas')+(historico.desde?' desde el '+fecha(historico.desde):'')+(historico.hasta?' hasta el '+fecha(historico.hasta):'')
+      +(!historico.desde&&!historico.hasta?' en total':'')+(historico.total>historico.ordenes.length?'. Se muestran las '+historico.ordenes.length+' más recientes.':'.')+'</small>';
+    if(q&&!enCerradas)resumen='<small>'+ver.length+' '+(ver.length===1?'coincide':'coinciden')+', buscando en todas las etapas.</small>';
+    else if(tab==='liberada'&&liberadas)resumen='<div class="aviso" role="alert">⚠ Calidad liberó '+(liberadas===1?'1 orden':liberadas+' órdenes')+(D.cierra?'. Falta que '+(liberadas===1?'la cierres':'las cierres')+' con la O2.':' que '+(liberadas===1?'espera':'esperan')+' la O2.')+'</div>';
+    $('orResumen').innerHTML=resumen;
+    $('orLista').hidden=enCerradas;$('orCerradas').hidden=!enCerradas;
+    // Mientras se escribe la O2 no se repinta la lista, para no quitar el foco ni el teclado.
+    var escribiendo=conserva&&ordAb&&$('orO2')&&document.activeElement===$('orO2')&&ver.some(function(o){return o.id===ordAb.id;});
+    if(!escribiendo)$('orLista').innerHTML=ver.length?ver.map(orden).join(''):'<small>'+(q?'Ninguna orden coincide.':tab==='liberada'?'No hay órdenes por cerrar.':'No hay órdenes en esta etapa.')+'</small>';
+    $('orCerradas').innerHTML=cer.length?tabla(cer):'<small>'+(q?'Ninguna orden coincide.':'Ninguna todavía.')+'</small>';
+  }
+  function pintar(){
+    $('orCargando').hidden=true;
+    $('orNueva').hidden=!D.pide;
+    if(D.pide){$('orFecha').min=D.hoy;var ops=(D.productos||[]).map(function(p){return '<option value="'+h(p[1]+' · '+p[0])+'">';}).join('');if(ops!==productos){productos=ops;$('orProductos').innerHTML=ops;}}
+    pintarPedidos(true);pintarOrdenes(true);
+  }
+
+  /* ---------- Eventos ---------- */
+  $('orRaiz').addEventListener('click',function(ev){
+    var b=ev.target.closest('button');if(!b||!D||ocupado)return;
+    if(b.hasAttribute('data-or-e')){tab=b.getAttribute('data-or-e');$('orBuscar').value='';pintarOrdenes();}
+    else if(b.hasAttribute('data-or-abrir')){ordAb={id:b.getAttribute('data-or-abrir'),o2:'',error:''};pintarOrdenes();$('orO2').focus();}
+    else if(b.hasAttribute('data-or-cancelar')){ordAb=null;pintarOrdenes();}
+    else if(b.hasAttribute('data-or-listo')){recien=null;pintarOrdenes();}
+    else if(b.hasAttribute('data-or-recientes')){historico=null;$('orDesde').value=$('orHasta').value='';$('orHistErr').textContent='';pintarOrdenes();}
+    else if(b.hasAttribute('data-or-hist')){
+      $('orHistErr').textContent='';b.disabled=true;b.textContent='Buscando…';
+      var listo=function(){b.disabled=false;b.textContent='Ver histórico';};
+      llamar('ordHistorico',{desde:$('orDesde').value,hasta:$('orHasta').value},function(r){listo();historico=r;pintarOrdenes();},
+        function(m){listo();$('orHistErr').textContent=m;});
+    }
+    else if(b.hasAttribute('data-or-acc')){pedAb={id:b.getAttribute('data-or-id'),accion:b.getAttribute('data-or-acc')};pintarPedidos();}
+    else if(b.hasAttribute('data-or-cerrar')){pedAb=null;pintarPedidos();}
+    else if(b.hasAttribute('data-or-todos')){verTodos=!verTodos;pintarPedidos();}
+    else if(b.hasAttribute('data-or-ok')){
+      var a=pedAb.accion,p={id:pedAb.id},texto=b.textContent;
+      if(a==='programar'){p.fechaProgramada=$('orPF').value;p.herramienta=$('orPH').value;p.prioridad=$('orPP').value;}
+      if(a==='rechazar')p.motivo=$('orPM').value;
+      if(a==='cruzar')p.ordenId=$('orPC').value;
+      ocupado=true;b.disabled=true;b.textContent='Guardando…';
+      llamar({programar:'solProgramar',rechazar:'solRechazar',anular:'solAnular',cruzar:'solCruzar',descruzar:'solDescruzar'}[a],p,function(){ocupado=false;pedAb=null;cargar(true);},
+        function(m){ocupado=false;b.disabled=false;b.textContent=texto;if($('orPE'))$('orPE').textContent=m;});
+    }
+  });
+  $('orPedidos').addEventListener('change',function(ev){
+    if(!pedAb||ev.target.id!=='orPC')return;
+    var x=D.solicitudes.filter(function(s){return s.id===pedAb.id;})[0];
+    $('orPD').textContent=cruceTexto(x,candidatas(x).filter(function(o){return o.id===ev.target.value;})[0]);
+  });
+  $('orBuscar').addEventListener('input',function(){if(D&&D.ordenes)pintarOrdenes(false);});
+  $('orLista').addEventListener('input',function(ev){if(ordAb&&ev.target.id==='orO2')ordAb.o2=ev.target.value;});
+  $('orLista').addEventListener('submit',function(ev){
+    ev.preventDefault();if(ocupado||!ordAb)return;
+    var o2=$('orO2').value.trim();if(!o2){$('orOE').textContent='Escribe la O2.';return;}
+    var b=ev.target.querySelector('[type=submit]');ocupado=true;b.disabled=true;b.textContent='Cerrando…';
+    llamar('ordCerrarO2',{id:ordAb.id,o2:o2},function(r){ocupado=false;ordAb=null;recien=r;
+        D.ordenes=D.ordenes.map(function(o){return o.id===r.id?Object.assign({},o,r):o;});pintarOrdenes();$('orRecien').scrollIntoView({block:'nearest'});cargar(true);},
+      function(m){ocupado=false;b.disabled=false;b.textContent='Cerrar orden';ordAb.error=m;if($('orOE'))$('orOE').textContent=m;});
+  });
+  $('orForm').addEventListener('submit',function(ev){
+    ev.preventDefault();if(!D||ocupado)return;
+    var txt=$('orProd').value.trim().toLowerCase(),ref=(D.productos||[]).filter(function(p){return (p[1]+' · '+p[0]).toLowerCase()===txt||p[0]===txt||p[1].toLowerCase()===txt;})[0];
+    var cant=Number($('orCant').value);
+    var falta=!ref?'Elige un producto de la lista.':!(cant>=1&&cant%1===0)?'Escribe la cantidad en unidades enteras.':!$('orFecha').value?'Escribe la fecha requerida.':!$('orCli').value.trim()?'Escribe el cliente o el número de pedido.':'';
+    $('orFormErr').textContent=falta;if(falta)return;
+    ocupado=true;var b=$('orEnviar');b.disabled=true;b.textContent='Enviando…';
+    var listo=function(){ocupado=false;b.disabled=false;b.textContent='Enviar pedido';};
+    llamar('solCrear',{id:idNuevo,codigo:ref[0],cantidad:cant,fechaRequerida:$('orFecha').value,cliente:$('orCli').value,nota:$('orNota').value},
+      function(){listo();idNuevo=nuevoId();$('orForm').reset();cargar(true);},function(m){listo();$('orFormErr').textContent=m;});
+  });
+  if(window.orTimer)clearInterval(window.orTimer);
+  // El portal pregunta por cambios cada ~1 s y llama a orCargar solo cuando algo cambió y la pantalla está a la vista.
+  window.orVisible=function(){var r=$('orRaiz');return !!r&&r.offsetParent!==null&&!document.hidden&&!!window.poInfo;};
+  // Cada 5 minutos se relee igual, por lo que se cambie a mano en las hojas.
+  window.orTimer=setInterval(function(){if(window.orVisible())cargar();},300000);
+  window.orSello='';window.orCargar=function(){cargar();};
+  // Al abrir: primero la copia de este equipo y enseguida lo nuevo (que el portal ya venía pidiendo).
+  if(copia)window.poLocal.leer(copia).then(function(v){if(v&&!D&&$('orRaiz')){D=v;pintar();$('orEstado').hidden=false;}});
+  var primera=window.orPrimera;window.orPrimera=null;
+  if(primera){var t0=++turno;cargando=Date.now();primera.then(function(r){if(t0!==turno)return;cargando=0;if(r.error)cargar(true);else if(!ocupado&&$('orRaiz'))recibir(r.v);});}
+  else cargar(true);
+})();
+</script>
