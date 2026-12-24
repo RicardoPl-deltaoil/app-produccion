@@ -1,0 +1,356 @@
+<style>
+.or .mo-cab{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.or .mo-cab h2{margin:0}
+.or .seg{display:flex;background:#eef0f4;border-radius:12px;padding:4px;gap:4px}
+.or .seg button{border:0;background:none;font:700 13px "Segoe UI",sans-serif;color:#667085;padding:9px 16px;border-radius:9px;cursor:pointer}
+.or .seg button[aria-pressed="true"]{background:#fff;color:#17202a;box-shadow:0 1px 4px #0002}
+.or #moCuerpo{margin-top:14px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.or #moCuerpo>div{min-width:0}
+.or h3{font-size:12px;margin:16px 0 8px;color:#667085;text-transform:uppercase}
+.or .mo-hint{font-weight:400;font-size:12px;color:#667085}
+.or .mo-aviso{background:#fff8c5;border:1px solid #e6c700;border-radius:10px;padding:10px 12px;color:#5f3d00;font-weight:700}
+.or .exito{background:#f6fef9;border:1px solid #6ce9a6;border-radius:12px;padding:12px;color:#05603a;font-weight:700}
+.or .alerta{background:#fee4e2;border-radius:12px;padding:12px;color:#912018;font-weight:700}
+.or .conf{border:2px solid #e30613;border-radius:12px;padding:12px;display:grid;gap:8px}
+.or .chip{border-radius:20px;padding:4px 12px;font-weight:700;font-size:13px}
+.or .chip.ok{background:#dcfae6;color:#05603a}.or .chip.av{background:#fff5a8;color:#5f3d00}.or .chip.er{background:#fee4e2;color:#912018}
+.or .btn.s{padding:7px 11px;font-size:12px}
+.or .btn.archivo{display:inline-block;color:#fff;font-size:13px;cursor:pointer}
+.or .acc label.archivo,.or .acc label.marca{flex:0 0 auto}
+.or .btn.g.archivo{color:#17202a}
+.or .acc label.marca{align-items:center;color:#17202a;font-size:13px}
+.or #moForm{align-items:start}
+.or #moForm .acc{align-items:center}
+.or .mo-lnk{background:none;border:0;padding:0;color:#175cd3;font:700 13px "Segoe UI",sans-serif;cursor:pointer}
+.or .mo-file{border:1px dashed #98a2b3;border-radius:10px;padding:9px 12px;font-weight:700;overflow-wrap:anywhere}
+.or tr.mo-e td{background:#fff5f4}.or tr.mo-a td{background:#fffdea}
+.or .sug{color:#175cd3}
+.or .mo-msg{display:block;font-weight:700;margin-bottom:6px}
+.or tr.mo-e .mo-msg{color:#912018}.or tr.mo-a .mo-msg{color:#5f3d00}
+.or .mo-edit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;padding:4px 0}
+.or .mo-edit .doble{grid-column:span 2}
+.or .mo-o{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.or .mo-o b{display:block}
+.or td.mo-est{min-width:230px}
+@media (max-width:800px){.or .mo-edit{grid-template-columns:minmax(0,1fr)}.or .mo-edit .doble{grid-column:auto}
+  /* En pantallas angostas cada fila del archivo se ve como una ficha, sin desplazarse de lado. */
+  .or .mo-tabla,.or .mo-tabla tbody,.or .mo-tabla tr,.or .mo-tabla td{display:block}
+  .or .mo-tabla tr:first-child,.or .mo-tabla td:empty{display:none}
+  .or .mo-tabla tr{border:1px solid #e4e7ec;border-radius:12px;margin-top:8px;padding:6px;overflow:hidden}
+  .or .mo-tabla td{border:0;padding:3px 6px;min-width:0}
+  .or .mo-tabla td[data-k]::before{content:attr(data-k) ": ";font-weight:700;color:#667085}
+}
+</style>
+<section class="panel" id="orMontar" hidden>
+  <div class="mo-cab"><h2>Montar órdenes</h2>
+    <div class="seg" role="group" aria-label="Cómo montar"><button type="button" data-mo-modo="una" aria-pressed="false">Una orden</button><button type="button" data-mo-modo="archivo" aria-pressed="false">Desde archivo</button></div>
+  </div>
+  <div id="moCuerpo" hidden>
+    <div class="err" id="moErr" role="alert"></div>
+    <div id="moCargando">Cargando productos…</div>
+    <div id="moExito" role="status"></div>
+    <div id="moUna" hidden>
+      <form class="nueva" id="moForm" novalidate>
+        <label class="doble">Producto<input id="moProd" list="moProductos" autocomplete="off" placeholder="Escribe parte del nombre o el código"><datalist id="moProductos"></datalist><span class="mo-hint" id="moProdInfo"></span></label>
+        <label>Cantidad (unidades)<input id="moCant" type="number" min="1" step="1" inputmode="numeric"></label>
+        <label>Fecha<input id="moFecha" type="date"></label>
+        <label>Herramienta<select id="moHerr"></select><span class="mo-hint" id="moHerrInfo"></span></label>
+        <label>Prioridad<input id="moPrio" type="number" min="1" max="99" step="1" value="1"></label>
+        <label>Lote / Fecha FP (opcional)<input id="moLote" maxlength="80" autocomplete="off"></label>
+        <label>Observaciones (opcional)<input id="moObs" maxlength="300" autocomplete="off"></label>
+        <div class="mo-aviso ancho" id="moYa" hidden></div>
+        <div class="ancho acc"><button class="btn" type="submit" id="moEnviar">Montar orden</button><span class="mo-hint">Al montar se limpian producto y cantidad; la fecha y la prioridad quedan para la siguiente.</span></div>
+        <div class="err ancho" id="moFormErr" role="alert"></div>
+      </form>
+      <div id="moHoy"></div>
+    </div>
+    <div id="moArchivo" hidden>
+      <div class="acc">
+        <button type="button" class="btn g" data-mo-bajar="plantilla">Descargar plantilla</button>
+        <button type="button" class="btn g" data-mo-bajar="productos">Descargar lista de productos</button>
+        <span class="mo-file" id="moNombre" hidden></span>
+        <label class="btn archivo" for="moFile" id="moElegir">Elegir archivo</label><input type="file" id="moFile" accept=".csv,.txt,text/csv,text/plain" hidden>
+      </div>
+      <div class="acc" style="margin-top:10px"><label>Fecha para las filas sin fecha<input type="date" id="moFechaArch"></label></div>
+      <div id="moPrevia"></div>
+      <div id="moCargas"></div>
+    </div>
+  </div>
+</section>
+<script>
+// Montar órdenes (una por una o desde un archivo). Vive dentro de "Pedidos y órdenes"; atributos data-mo-*.
+(function(){
+  var raiz=document.getElementById('orRaiz'),panel=document.getElementById('orMontar');
+  if(!raiz||!panel)return;
+  raiz.insertBefore(panel,document.getElementById('orNueva'));panel.hidden=false;
+  var M=null,modo='',ocupado=false,leyendo=false,otraVez=false,productos='';
+  var idUna=nuevoId(),sugeridoPara='',prev=null,idCarga=nuevoId(),confirma=null,abierta='',ultima=0,pendiente=0;
+  function $(id){return document.getElementById(id);}
+  // Si el portal volvió a montar la pantalla (otra sesión), lo que llegue para la anterior se ignora.
+  function vivo(){return $('orMontar')===panel;}
+  function nuevoId(){return 'M'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
+  function h(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function fecha(v){var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+'/'+m[2]+'/'+m[1]:String(v||'');}
+  function corta(v){return fecha(v).slice(0,5);}
+  function cuando(iso){return new Date(iso).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
+  function num(n){return Number(n||0).toLocaleString('es-CO',{maximumFractionDigits:0});}
+  function cuantas(n,uno,varios){return n+' '+(n===1?uno:varios);}
+  function llamar(fn,arg,ok,mal){
+    var r=window.apiRun().withSuccessHandler(function(v){if(vivo())ok(v);}).withFailureHandler(function(e){if(vivo())mal(String(e&&e.message||e).replace(/^(Error: )+/,''));});
+    if(arg===undefined)r[fn]();else r[fn](arg);
+  }
+
+  /* ---------- datos ---------- */
+  function cargar(){
+    if(leyendo){otraVez=true;return;}
+    leyendo=true;ultima=Date.now();
+    llamar('monInicio',undefined,function(r){
+      leyendo=false;
+      var primera=!M;M=r;$('moErr').textContent='';$('moCargando').hidden=true;
+      var ops=r.productos.map(function(p){return '<option value="'+h(p[1]+' · '+p[0])+'">';}).join('');
+      if(ops!==productos){productos=ops;$('moProductos').innerHTML=ops;}
+      if(primera){
+        $('moHerr').innerHTML='<option value="">Sin definir</option>'+r.herramientas.map(function(x){return '<option>'+h(x)+'</option>';}).join('');
+        ['moFecha','moFechaArch'].forEach(function(i){$(i).min=r.hoy;$(i).value=r.hoy;});
+      }
+      pintar();avisoForm();
+      if(otraVez){otraVez=false;cargar();}
+    },function(m){leyendo=false;otraVez=false;$('moCargando').hidden=true;$('moErr').textContent='No se pudo cargar: '+m;});
+  }
+  function elegido(){
+    var t=$('moProd').value.trim().toLowerCase();if(!t||!M)return null;
+    return M.productos.filter(function(p){return (p[1]+' · '+p[0]).toLowerCase()===t||p[0]===t||p[1].toLowerCase()===t;})[0]||null;
+  }
+  // Lo que se muestra mientras se llena el formulario: PP, galones, herramienta sugerida y orden ya abierta.
+  function avisoForm(){
+    if(!M)return;
+    var p=elegido(),cant=Number($('moCant').value),f=$('moFecha').value;
+    $('moProdInfo').innerHTML=p?h(p[0]+' · '+p[2])+(cant>0?' · <b>'+num(Math.round(cant*p[3]))+' galones</b>':''):'';
+    if((p?p[0]:'')!==sugeridoPara){
+      sugeridoPara=p?p[0]:'';var u=p&&M.ultima[p[1]]||'';$('moHerr').value=u;
+      $('moHerrInfo').textContent=u&&$('moHerr').value===u?'Sugerida: la última usada con este producto':'';
+    }
+    var ya=p?M.abiertas.filter(function(a){return a[0]===p[1]&&a[1]===f;}):[];
+    $('moYa').hidden=!ya.length;
+    if(ya.length)$('moYa').textContent='Ya hay '+(ya.length===1?'una orden abierta':ya.length+' órdenes abiertas')+' de este producto para el '+corta(f)+' ('+ya.map(function(a){return a[2]+' und';}).join(', ')+'). Si es otra tanda, móntala igual.';
+    $('moEnviar').textContent=ya.length?'Montar de todas formas':'Montar orden';
+  }
+
+  /* ---------- listas ---------- */
+  var ESTADO={'por iniciar':'por iniciar','en proceso':'en proceso en planta','finalizada':'finalizada','quitada':'quitada','no está':'ya no está en la hoja'};
+  function filaOrden(o){
+    var der='';
+    if(o.quitable)der=confirma&&confirma.tipo==='quitar'&&confirma.id===o.id
+      ?'<span class="acc"><b>¿Quitarla de ERP_PLANTA?</b><button type="button" class="btn s" data-mo-quitar-ok="'+h(o.id)+'">Sí, quitar</button><button type="button" class="btn g s" data-mo-no="1">No</button></span>'
+      :'<button type="button" class="btn g s" data-mo-quitar="'+h(o.id)+'">Quitar</button>';
+    else if(o.estado==='en proceso'||o.estado==='finalizada')der='<span class="gris">Ya empezó: no se puede quitar</span>';
+    return '<div class="o mo-o"><div><b>'+h(o.producto)+' · '+h(o.cantidad)+' und</b><small>'+h(o.id)+' · para el '+corta(o.fecha)+(o.herramienta?' · '+h(o.herramienta):'')+' · prioridad '+h(o.prioridad)+' · '+ESTADO[o.estado]+'</small></div>'+der+'</div>';
+  }
+  function pintarHoy(){
+    $('moHoy').innerHTML=M.hoyUna.length?'<h3>Montadas hoy desde el portal</h3><div class="lista">'+M.hoyUna.map(filaOrden).join('')+'</div>':'';
+  }
+  function pintarCargas(){
+    if(!M.cargas.length){$('moCargas').innerHTML='';return;}
+    $('moCargas').innerHTML='<h3>Cargas por archivo</h3><div class="lista">'+M.cargas.map(function(c){
+      var n={};c.ordenes.forEach(function(o){n[o.estado]=(n[o.estado]||0)+1;});
+      var empezaron=c.ordenes.filter(function(o){return o.estado==='en proceso'||o.estado==='finalizada';});
+      var partes=[cuando(c.en),c.por];
+      [['por iniciar','por iniciar','por iniciar'],['en proceso','en proceso','en proceso'],['finalizada','finalizada','finalizadas'],['quitada','quitada','quitadas'],['no está','fuera de la hoja','fuera de la hoja']]
+        .forEach(function(e){if(n[e[0]])partes.push(cuantas(n[e[0]],e[1],e[2]));});
+      var botones='<button type="button" class="btn g s" data-mo-ver="'+h(c.carga)+'">'+(abierta===c.carga?'Ocultar órdenes':'Ver órdenes')+'</button>'
+        +(c.quitables?'<button type="button" class="btn s" data-mo-deshacer="'+h(c.carga)+'">Deshacer carga</button>':empezaron.length?'<span class="gris">Ya no se puede deshacer</span>':'');
+      var t='<div class="o mo-o"><div><b>'+h(c.archivo||'Archivo')+' · '+cuantas(c.ordenes.length,'orden','órdenes')+'</b><small>'+h(partes.join(' · '))+'</small></div><span class="acc">'+botones+'</span></div>';
+      if(c.quitables&&confirma&&confirma.tipo==='deshacer'&&confirma.id===c.carga)t+='<div class="conf"><b>¿Deshacer la carga '+h(c.archivo)+'?</b><span>'+(c.quitables===1?'Se quita de ERP_PLANTA <b>1 orden que nadie ha iniciado</b>.':'Se quitan de ERP_PLANTA <b>las '+c.quitables+' órdenes que nadie ha iniciado</b>.')
+        +(empezaron.length?(empezaron.length===1?' Se queda 1 que ya empezó en planta: ':' Se quedan '+empezaron.length+' que ya empezaron en planta: ')+h(empezaron.map(function(o){return o.producto+' ('+o.cantidad+' und)';}).join(', '))+'.':'')
+        +'</span><span class="gris">De lo que se quita queda copia: quién, cuándo y cada fila.</span><div class="acc"><button type="button" class="btn" data-mo-deshacer-ok="'+h(c.carga)+'">Sí, quitar '+(c.quitables===1?'la orden':'las '+c.quitables)+'</button><button type="button" class="btn g" data-mo-no="1">No</button></div></div>';
+      if(abierta===c.carga)t+='<div class="lista">'+c.ordenes.map(filaOrden).join('')+'</div>';
+      return t;
+    }).join('')+'</div>';
+  }
+
+  /* ---------- vista previa del archivo ---------- */
+  function incluidas(){return prev.filas.filter(function(f){return !(f.avisos.length&&!f.errores.length&&prev.saltar[f.linea]);});}
+  function celdaHerr(f){return f.herramienta?(f.sugerida?'<span class="sug">'+h(f.herramienta)+'*</span>':h(f.herramienta)):'—';}
+  function editor(f){
+    function campo(etq,k,valor,extra,cls){return '<label'+(cls?' class="'+cls+'"':'')+'>'+etq+'<input data-mo-c="'+k+'" value="'+h(valor)+'" '+(extra||'')+'></label>';}
+    var herr='<label>Herramienta<select data-mo-c="herramienta"><option value="">Sin definir</option>'+M.herramientas.map(function(x){return '<option'+(x===f.herramienta?' selected':'')+'>'+h(x)+'</option>';}).join('')+'</select></label>';
+    var p=M.productos.filter(function(x){return x[0]===f.codigo;})[0];
+    return '<tr class="mo-e"><td>'+f.linea+'</td><td colspan="7"><div class="mo-edit">'
+      +campo('Producto','producto',p?p[1]+' · '+p[0]:f.producto,'list="moProductos" autocomplete="off"','doble')
+      +campo('Cantidad','cantidad',f.cantidad,'inputmode="numeric"')
+      +campo('Fecha','fecha',/^\d{4}-/.test(f.fecha)?f.fecha:'','type="date" min="'+M.hoy+'"')
+      +herr+campo('Prioridad','prioridad',f.prioridad,'inputmode="numeric"')+campo('Lote / Fecha FP','lote',f.lote,'maxlength="80"')+campo('Observaciones','observaciones',f.observaciones,'maxlength="300"')
+      +'<div class="acc"><button type="button" class="btn s" data-mo-guardar="'+f.linea+'">Guardar</button><button type="button" class="btn g s" data-mo-cancelar-fila="1">Cancelar</button></div>'
+      +(f.errores.length?'<div class="err doble">'+h(f.errores.map(function(e){return e.texto;}).join(' '))+'</div>':'')+'</div></td></tr>';
+  }
+  function filaPrevia(f){
+    if(prev.editando===f.linea)return editor(f);
+    var estado='',cls='';
+    if(f.errores.length){
+      cls='mo-e';
+      estado='<span class="mo-msg">'+h(f.errores.map(function(e){return e.texto;}).join(' '))+(f.parecido?' ¿Es '+h(f.parecido.nombre)+'?':'')+'</span><span class="acc">'
+        +(f.parecido?'<button type="button" class="btn s" data-mo-usar="'+f.linea+'">Usar ese</button>':'')
+        +'<button type="button" class="btn'+(f.parecido?' g':'')+' s" data-mo-corregir="'+f.linea+'">Corregir</button><button type="button" class="btn g s" data-mo-fuera="'+f.linea+'">Quitar fila</button></span>';
+    }else if(f.avisos.length){
+      cls='mo-a';
+      estado='<span class="mo-msg">'+h(f.avisos.join(' '))+'</span><span class="acc"><label class="acc marca"><input type="checkbox" style="width:auto" data-mo-si="'+f.linea+'"'+(prev.saltar[f.linea]?'':' checked')+'>Montarla también</label><button type="button" class="mo-lnk" data-mo-corregir="'+f.linea+'">Cambiar</button></span>';
+    }else estado='<span class="chip ok">Lista</span> <button type="button" class="mo-lnk" data-mo-corregir="'+f.linea+'">Cambiar</button>';
+    var nombre=f.nombre||f.producto;
+    return '<tr class="'+cls+'"><td data-k="Fila">'+f.linea+'</td><td>'+h(nombre)+(f.observaciones?'<br><small>'+h(f.observaciones)+'</small>':'')+'</td><td data-k="Cantidad">'+h(f.cantidad)+'</td><td data-k="Fecha">'+h(/^\d{4}-/.test(f.fecha)?corta(f.fecha):f.fecha)+'</td><td data-k="Herramienta">'+celdaHerr(f)+'</td><td data-k="Prioridad">'+h(f.prioridad)+'</td>'+(f.lote?'<td data-k="Lote / FP">'+h(f.lote)+'</td>':'<td></td>')+'<td class="mo-est">'+estado+'</td></tr>';
+  }
+  function pintarPrevia(){
+    $('moNombre').hidden=!prev;$('moElegir').textContent=prev?'Cambiar archivo':'Elegir archivo';$('moElegir').classList.toggle('g',!!prev);
+    if(!prev){$('moPrevia').innerHTML='';return;}
+    $('moNombre').textContent=prev.nombre+(prev.filas.length?' · '+cuantas(prev.filas.length,'fila','filas'):'');
+    if(prev.cargando&&!prev.filas.length){$('moPrevia').innerHTML='<p>Revisando el archivo…</p>';return;}
+    if(prev.error){$('moPrevia').innerHTML='<div class="alerta" role="alert" style="margin-top:10px">'+h(prev.error)+'</div>';return;}
+    var malas=prev.filas.filter(function(f){return f.errores.length;}).length,avisos=prev.filas.filter(function(f){return !f.errores.length&&f.avisos.length;}).length;
+    var van=incluidas().length,listas=prev.filas.length-malas-avisos,sugeridas=prev.filas.some(function(f){return f.sugerida;});
+    var puede=!malas&&!prev.ya&&van>0&&prev.editando==null&&!ocupado&&!prev.cargando;
+    var repetidas=prev.filas.filter(function(f){return f.yaCargada&&prev.saltar[f.linea];}).length;
+    $('moPrevia').innerHTML=(prev.ya?'<div class="alerta" role="alert" style="margin-top:10px">'+h(prev.ya.texto)+'</div>'
+        :repetidas?'<div class="mo-aviso" style="margin-top:10px">'+(repetidas===1?'1 fila ya se cargó antes y queda sin marcar, para no repetirla.':repetidas+' filas ya se cargaron antes y quedan sin marcar, para no repetirlas.')+'</div>':'')
+      +'<div class="acc" style="justify-content:flex-end;margin-top:10px"><span class="chip ok">'+cuantas(listas,'lista','listas')+'</span>'+(avisos?'<span class="chip av">'+avisos+' con aviso</span>':'')+(malas?'<span class="chip er">'+malas+' con error</span>':'')+'</div>'
+      +'<div class="tw"><table class="mo-tabla"><tr><th>Fila</th><th>Producto</th><th>Cant.</th><th>Fecha</th><th>Herramienta</th><th>Prior.</th><th>Lote / FP</th><th>Estado</th></tr>'+prev.filas.map(filaPrevia).join('')+'</table></div>'
+      +(sugeridas?'<p class="mo-hint">* <span class="sug">Azul</span>: el archivo no la traía; se propone la última usada con ese producto y se puede cambiar.</p>':'')
+      +'<div class="acc"><button type="button" class="btn" data-mo-montar="1"'+(puede?'':' disabled')+'>'+(ocupado?'Montando…':prev.cargando?'Revisando…':'Montar '+cuantas(van-malas,'orden','órdenes'))+'</button><button type="button" class="btn g" data-mo-descartar="1">Cancelar</button>'
+      +(malas?'<b style="color:#912018">Corrige o quita '+(malas===1?'la fila en rojo':'las '+malas+' filas en rojo')+'.</b>':'')+'<span class="mo-hint">Todavía no se ha escrito nada en ERP_PLANTA.</span></div>'
+      +'<div class="err" id="moPreviaErr" role="alert">'+h(prev.errorMontar||'')+'</div>';
+    // Mientras se vuelve a revisar, la tabla se ve pero no se toca.
+    if(prev.cargando)[].forEach.call($('moPrevia').querySelectorAll('button,input,select'),function(x){x.disabled=true;});
+  }
+  // Lo que se manda al servidor: lo que vino del archivo, para que vuelva a proponer lo que el archivo no traía.
+  function crudas(filas){
+    return filas.map(function(f){return {linea:f.linea,producto:f.producto,cantidad:String(f.cantidad),fecha:f.sinFecha?'':f.fecha,
+      herramienta:f.sugerida?'':f.herramienta,sug:!!(f.sugerida||f.sug),prioridad:String(f.prioridad),lote:f.lote,observaciones:f.observaciones};});
+  }
+  function revisar(pedido){
+    var turno=prev;turno.cargando=true;turno.errorMontar='';pintarPrevia();
+    llamar('monRevisar',pedido,function(r){
+      if(turno!==prev)return;turno.cargando=false;turno.error=r.errorArchivo;turno.filas=r.filas;turno.ya=r.yaCargado;turno.editando=null;idCarga=nuevoId();
+      // Lo que ya se había cargado queda sin marcar: repetirlo tiene que ser a propósito.
+      r.filas.forEach(function(f){if(f.yaCargada&&turno.saltar[f.linea]===undefined)turno.saltar[f.linea]=true;});
+      pintarPrevia();
+    },function(m){if(turno!==prev)return;turno.cargando=false;if(turno.filas.length)turno.errorMontar=m;else turno.error=m;pintarPrevia();});
+  }
+  function revisarFilas(filas){
+    if(!filas.length){prev=null;pintarPrevia();return;}
+    revisar({filas:crudas(filas),fecha:$('moFechaArch').value});
+  }
+  function fila(linea){return prev.filas.filter(function(f){return f.linea===Number(linea);})[0];}
+  // Excel en Windows suele guardar el CSV en ANSI: si no es UTF-8 válido, se lee así.
+  function decodificar(buf){
+    try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){return new TextDecoder('windows-1252').decode(buf);}
+  }
+  function leerArchivo(file){
+    prev={nombre:file.name,filas:[],saltar:{},editando:null};$('moExito').innerHTML='';
+    if(/\.(xls[xmb]?|ods)$/i.test(file.name)){prev.error='Ese es un archivo de Excel. En Excel usa "Guardar como" CSV y sube ese.';pintarPrevia();return;}
+    if(file.size>400000){prev.error='El archivo es demasiado grande para una carga de órdenes.';pintarPrevia();return;}
+    var lector=new FileReader(),turno=prev;
+    lector.onload=function(){if(turno===prev)revisar({texto:decodificar(new Uint8Array(lector.result)),fecha:$('moFechaArch').value});};
+    lector.onerror=function(){turno.error='No se pudo leer el archivo.';if(turno===prev)pintarPrevia();};
+    lector.readAsArrayBuffer(file);
+  }
+  function bajar(nombre,filas){
+    var csv='\ufeff'+filas.map(function(r){return r.map(function(v){v=String(v==null?'':v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(';');}).join('\r\n')+'\r\n';
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=nombre;document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+  }
+
+  function pintar(){
+    [].forEach.call(panel.querySelectorAll('[data-mo-modo]'),function(b){b.setAttribute('aria-pressed',b.getAttribute('data-mo-modo')===modo);});
+    $('moCuerpo').hidden=!modo;$('moUna').hidden=!M||modo!=='una';$('moArchivo').hidden=!M||modo!=='archivo';
+    $('moCargando').hidden=!!M||!!$('moErr').textContent;
+    if(!M)return;
+    if(modo==='una')pintarHoy();
+    if(modo==='archivo'){pintarCargas();if(!prev||prev.editando==null)pintarPrevia();}
+  }
+  // Después de escribir en la planta: se refresca esta parte y la de pedidos y órdenes.
+  function refrescar(){if(window.orCargarBase)window.orCargarBase();cargar();}
+  function quitar(fn,arg,boton){
+    ocupado=true;boton.disabled=true;boton.textContent='Quitando…';$('moErr').textContent='';
+    llamar(fn,arg,function(r){
+      ocupado=false;confirma=null;
+      var t=r.quitadas===1?'Se quitó 1 orden de ERP_PLANTA.':'Se quitaron '+r.quitadas+' órdenes de ERP_PLANTA.';
+      if(r.quedan.length)t+=r.quedan.length===1?' Se quedó 1 que ya había empezado.':' Se quedaron '+r.quedan.length+' que ya habían empezado.';
+      if(r.pedidos.length)t+=(r.pedidos.length===1?' Volvió':' Volvieron')+' a "Por programar": '+r.pedidos.join(', ')+'.';
+      $('moExito').innerHTML='<div class="exito">'+h(t)+'</div>';if(prev&&prev.ya)revisarFilas(prev.filas);refrescar();
+    },function(m){ocupado=false;confirma=null;$('moErr').textContent=m;refrescar();});
+  }
+
+  /* ---------- eventos ---------- */
+  panel.addEventListener('click',function(ev){
+    var b=ev.target.closest('button');if(!b||ocupado)return;
+    function at(n){return b.getAttribute('data-mo-'+n);}
+    function tiene(n){return b.hasAttribute('data-mo-'+n);}
+    if(tiene('modo')){var m=at('modo');modo=modo===m?'':m;confirma=null;$('moExito').innerHTML='';pintar();if(modo)cargar();return;}
+    if(!M)return;
+    if(tiene('quitar')){confirma={tipo:'quitar',id:at('quitar')};pintar();}
+    else if(tiene('deshacer')){confirma={tipo:'deshacer',id:at('deshacer')};pintar();}
+    else if(tiene('no')){confirma=null;pintar();}
+    else if(tiene('ver')){abierta=abierta===at('ver')?'':at('ver');pintar();}
+    else if(tiene('quitar-ok'))quitar('monQuitar',{id:at('quitar-ok')},b);
+    else if(tiene('deshacer-ok'))quitar('monDeshacer',{carga:at('deshacer-ok')},b);
+    else if(tiene('bajar')){
+      if(at('bajar')==='productos')bajar('productos.csv',[['codigo','producto','pp','galones_por_unidad']].concat(M.productos.map(function(p){return [p[0],p[1],p[2],String(p[3]).replace('.',',')];})));
+      else bajar('plantilla_ordenes.csv',[['producto','cantidad','fecha','prioridad','herramienta','lote','observaciones']].concat(M.productos.slice(0,2).map(function(p,i){return [p[0],i?5:10,i?'':fecha(M.hoy),i?'':1,'','','EJEMPLO: borra esta fila'];})));
+    }
+    else if(!prev||prev.cargando)return;
+    else if(tiene('usar')){var u=fila(at('usar'));u.producto=u.parecido.codigo;u.sug=!u.herramienta;revisarFilas(prev.filas);}
+    else if(tiene('corregir')){prev.editando=Number(at('corregir'));pintarPrevia();}
+    else if(tiene('cancelar-fila')){prev.editando=null;pintarPrevia();}
+    else if(tiene('guardar')){
+      var f=fila(at('guardar')),caja=b.closest('.mo-edit');
+      [].forEach.call(caja.querySelectorAll('[data-mo-c]'),function(x){
+        var k=x.getAttribute('data-mo-c'),v=x.value.trim();
+        if(k==='producto'){var p=M.productos.filter(function(q){return (q[1]+' · '+q[0]).toLowerCase()===v.toLowerCase();})[0];if(p)v=p[0];f.sug=!f.herramienta;}
+        if(k==='fecha'){if(v!==f.fecha)f.sinFecha=false;if(!v)v=f.fecha;}
+        if(k==='herramienta'){if(v!==f.herramienta){f.sugerida=false;f.sug=false;}}
+        f[k]=v;
+      });
+      revisarFilas(prev.filas);
+    }
+    else if(tiene('fuera')){prev.filas=prev.filas.filter(function(x){return x.linea!==Number(at('fuera'));});revisarFilas(prev.filas);}
+    else if(tiene('descartar')){prev=null;pintarPrevia();}
+    else if(tiene('montar')){
+      var van=incluidas(),turno=prev;ocupado=true;turno.errorMontar='';pintarPrevia();
+      llamar('monMontar',{id:idCarga,origen:'archivo',archivo:turno.nombre,fecha:$('moFechaArch').value,filas:crudas(van)},function(r){
+        ocupado=false;prev=null;idCarga=nuevoId();
+        $('moExito').innerHTML='<div class="exito">✓ '+(r.repetida?'Esas órdenes ya estaban montadas; no se repitió nada.':cuantas(r.ordenes.length,'orden montada','órdenes montadas')+' desde '+h(turno.nombre)+' ('+num(r.galones)+' galones). Comprobado: '+(r.ordenes.length===1?'está':'las '+r.ordenes.length+' están')+' en ERP_PLANTA.')+'</div>';
+        pintarPrevia();refrescar();
+      },function(m){ocupado=false;turno.errorMontar=m;pintarPrevia();refrescar();});
+    }
+  });
+  panel.addEventListener('change',function(ev){
+    var x=ev.target;
+    if(x.id==='moFile'){var file=x.files&&x.files[0];x.value='';if(file)leerArchivo(file);} // así se puede volver a elegir el mismo, ya arreglado
+    else if(x.id==='moFechaArch'){if(prev&&prev.filas.length)revisarFilas(prev.filas);}
+    else if(prev&&x.hasAttribute&&x.hasAttribute('data-mo-si')){prev.saltar[x.getAttribute('data-mo-si')]=!x.checked;idCarga=nuevoId();pintarPrevia();}
+  });
+  $('moForm').addEventListener('input',function(){idUna=nuevoId();$('moFormErr').textContent='';avisoForm();});
+  $('moHerr').addEventListener('change',function(){$('moHerrInfo').textContent='';});
+  $('moForm').addEventListener('submit',function(ev){
+    ev.preventDefault();if(!M||ocupado)return;
+    var p=elegido(),cant=Number($('moCant').value),f=$('moFecha').value;
+    var falta=!p?'Elige un producto de la lista.':!(cant>=1&&cant%1===0)?'Escribe la cantidad en unidades enteras.':!f?'Escribe la fecha.':'';
+    $('moFormErr').textContent=falta;if(falta)return;
+    ocupado=true;var b=$('moEnviar');b.disabled=true;b.textContent='Montando…';
+    var listo=function(){ocupado=false;b.disabled=false;avisoForm();};
+    llamar('monMontar',{id:idUna,origen:'una',filas:[{linea:1,producto:p[0],cantidad:String(cant),fecha:f,herramienta:$('moHerr').value,sug:false,prioridad:$('moPrio').value,lote:$('moLote').value,observaciones:$('moObs').value}]},
+      function(r){
+        var o=r.ordenes[0];
+        ['moProd','moCant','moLote','moObs'].forEach(function(i){$(i).value='';});sugeridoPara=null;idUna=nuevoId();
+        $('moExito').innerHTML='<div class="exito">✓ Montada: '+h(o.producto)+' · '+h(o.cantidad)+' und para el '+corta(o.fecha)+'.</div>';
+        listo();$('moProd').focus();refrescar();
+      },function(m){listo();$('moFormErr').textContent=m;});
+  });
+  // El portal llama a orCargar cuando algo cambia (por ejemplo, la planta inicia una orden), y puede
+  // repetirlo cada segundo mientras relee: esta parte se relee máximo una vez cada 5 segundos.
+  window.orCargarBase=window.orCargar;
+  window.orCargar=function(){
+    if(window.orCargarBase)window.orCargarBase();
+    if(!modo||!M||pendiente)return;
+    pendiente=setTimeout(function(){pendiente=0;if(vivo()&&modo&&!ocupado)cargar();},Math.max(0,ultima+5000-Date.now()));
+  };
+})();
+</script>
