@@ -23,6 +23,7 @@ con fecha de hace más de 7 días no se listan.
    `python3 -I integrar.py <origen> <destino>`. Si el portal cambió, falla sin escribir nada. Pegar los cuatro.
 3. Reemplazar **SolicitudesServidor**. Crear el script **OrdenesServidor** al FINAL de la lista y el HTML
    **Ordenes**. Borrar el HTML **Solicitudes**, que ya no se usa.
+   PlantaServidor no se toca: el del editor ya debe tener el cierre con O2 (el de la versión 95 de la API).
 4. Probar en /dev. **Programar escribe de verdad en ERP_PLANTA › PROGRAMACION**: borrar la fila de prueba al
    terminar. No cerrar con O2 órdenes reales.
 5. Publicar una versión nueva SOLO en la implementación del portal web. No tocar "API app producción" ni la de
