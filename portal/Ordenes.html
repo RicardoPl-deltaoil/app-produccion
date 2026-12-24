@@ -1,0 +1,122 @@
+<style>
+.or{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.or>section{min-width:0}
+.or h2{margin:0 0 10px;font-size:18px;color:#17202a}
+.or .etapas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.or .etapa{font:inherit;text-align:left;background:#fff;border:2px solid #e4e7ec;border-radius:14px;padding:12px;cursor:pointer;color:#17202a;display:grid;gap:2px;min-width:0}
+.or .etapa b{font-size:28px;line-height:1.1}
+.or .etapa span{font-size:13px;font-weight:700}
+.or .etapa small{color:#667085;font-size:12px}
+.or .etapa[aria-pressed="true"]{border-color:#e30613;box-shadow:0 0 0 3px #ffee00}
+.or .lista{display:grid;gap:10px}
+.or .o{border:1px solid #e4e7ec;border-radius:12px;padding:12px;display:grid;gap:8px;background:#fff;color:#17202a;font-size:13px}
+.or .o.liberada{border-color:#12b76a;border-left-width:5px}
+.or .cab{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.or .nom{font-size:14px;font-weight:700}
+.or small,.or .gris{color:#667085}
+.or .est{font-weight:700;border-radius:20px;padding:3px 10px;font-size:12px;white-space:nowrap}
+.or .est.almacen{background:#fff5a8;color:#5f3d00}.or .est.envasado{background:#d1e9ff;color:#175cd3}.or .est.calidad{background:#ebe9fe;color:#5925dc}.or .est.liberada{background:#dcfae6;color:#05603a}.or .est.cerrada{background:#eef0f4;color:#475467}
+.or .rev{display:flex;gap:18px;flex-wrap:wrap;background:#f9fafb;border-radius:10px;padding:10px}
+.or .rev div{display:grid}
+.or .rev b{font-size:18px}
+.or .acc{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.or label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#667085;flex:1 1 200px;max-width:320px}
+.or input{font:inherit;font-size:16px;font-weight:400;color:#17202a;border:1px solid #d0d5dd;border-radius:10px;padding:9px 10px;background:#fff;width:100%;box-sizing:border-box}
+.or .btn{font:700 13px "Segoe UI",sans-serif;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;background:#e30613;color:#fff}
+.or .btn.g{background:#eef0f4;color:#17202a}
+.or .btn:disabled{opacity:.5;cursor:wait}
+.or .err{color:#b42318;font-weight:700;font-size:13px}
+.or .err:empty{display:none}
+.or .tw{overflow-x:auto}
+.or table{width:100%;border-collapse:collapse;font-size:13px;color:#17202a}
+.or th{background:#fff5a8;text-align:left;padding:8px;font-size:12px}
+.or td{padding:8px;border-bottom:1px solid #ececec;vertical-align:top}
+@media (max-width:640px){.or .etapas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<div class="or">
+  <div class="etapas" id="orEtapas"></div>
+  <section class="panel">
+    <h2 id="orTit">Órdenes activas</h2>
+    <div class="err" id="orErr" role="alert"></div>
+    <div class="lista" id="orLista">Cargando…</div>
+  </section>
+  <section class="panel">
+    <h2>Cerradas en los últimos 7 días</h2>
+    <div class="tw" id="orCerradas"></div>
+  </section>
+</div>
+<script>
+(function(){
+  var D=null,filtro='',abierta=null,ocupado=false,turno=0;
+  var ETAPAS=[['almacen','Almacén','Pendiente por empaque'],['envasado','Envasado','Por iniciar o en proceso'],['calidad','Calidad','Esperando dictamen'],['liberada','Liberada','Falta la O2']];
+  function $(id){return document.getElementById(id);}
+  function h(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function fecha(v){var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return m[3]+'/'+m[2]+'/'+m[1];
+    return v?new Date(v).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';}
+  function llamar(fn,arg,ok,mal){
+    var r=window.apiRun().withSuccessHandler(ok).withFailureHandler(function(e){mal(String(e&&e.message||e).replace(/^(Error: )+/,''));});
+    if(arg===undefined)r[fn]();else r[fn](arg);
+  }
+  function cargar(){
+    if(!$('orLista')||ocupado)return;var t=++turno;
+    llamar('ordInicio',undefined,function(r){if(t!==turno||ocupado)return;D=r;$('orErr').textContent='';pintar();},
+      function(m){if(t!==turno)return;$('orErr').textContent='No se pudo actualizar: '+m;});
+  }
+  function detalle(o){
+    if(o.etapa==='almacen')return o.material==='Por aprobar'?'Empaque alistado, falta que el jefe lo acepte':'Almacén no ha alistado el empaque';
+    if(o.etapa==='envasado'){
+      var t=o.estado==='Programada'?'Empaque listo, por iniciar':o.estado==='Pausada'?'Pausada: '+o.pausa:'En proceso desde '+fecha(o.inicio);
+      return t+(o.estado!=='Programada'&&o.material!=='Listo'?' · empaque sin confirmar':'');
+    }
+    if(o.etapa==='calidad')return 'Enviada a calidad el '+fecha(o.fin)+' con '+o.hechas+' unidades';
+    return 'Calidad dictaminó el '+fecha(o.calidadEn)+' ('+o.calidadPor+')';
+  }
+  function tarjeta(o){
+    var nombre=ETAPAS.filter(function(e){return e[0]===o.etapa;})[0][1];
+    var t='<article class="o '+o.etapa+'"><div class="cab"><div><div class="nom">'+h(o.producto)+'</div><small>'+h(o.numero)+' · '+h(o.codigo)+' · '+h(o.plan)+' unidades'
+      +(o.fechaProgramada?' · programada '+fecha(o.fechaProgramada):'')+(o.lote?' · lote '+h(o.lote):'')+'</small></div><span class="est '+o.etapa+'">'+nombre+'</span></div><div class="gris">'+h(detalle(o))+'</div>';
+    if(o.etapa!=='liberada')return t+'</article>';
+    t+='<div class="rev"><div><small>Programadas</small><b>'+h(o.plan)+'</b></div><div><small>Envasadas</small><b>'+h(o.hechas)+'</b></div><div><small>Aprobadas</small><b>'+h(o.aprobadas)+'</b></div><div><small>Rechazadas</small><b>'+h(o.rechazadas)+'</b></div></div>';
+    if(o.motivoRechazo)t+='<div>Motivo del rechazo: '+h(o.motivoRechazo)+'</div>';
+    if(o.notaCierre)t+='<div>Nota de envasado: '+h(o.notaCierre)+'</div>';
+    if(!D.cierra)return t+'</article>';
+    if(abierta&&abierta.id===o.id){
+      t+='<form class="acc" data-id="'+h(o.id)+'"><label>O2 (número de la orden en SIIGO)<input id="orO2" maxlength="40" autocomplete="off" value="'+h(abierta.o2)+'"></label>'
+        +'<button class="btn" type="submit">Cerrar orden</button><button class="btn g" type="button" data-cancelar="1">Cancelar</button></form><div class="err" id="orPE" role="alert">'+h(abierta.error)+'</div>';
+    }else t+='<div class="acc"><button type="button" class="btn" data-abrir="'+h(o.id)+'">Cerrar con O2</button></div>';
+    return t+'</article>';
+  }
+  function pintar(){
+    var activas=D.ordenes.filter(function(o){return o.etapa!=='cerrada';});
+    $('orEtapas').innerHTML=ETAPAS.map(function(e){var n=activas.filter(function(o){return o.etapa===e[0];}).length;
+      return '<button type="button" class="etapa" data-e="'+e[0]+'" aria-pressed="'+(filtro===e[0])+'"><b>'+n+'</b><span>'+e[1]+'</span><small>'+e[2]+'</small></button>';}).join('');
+    // Lo que se puede cerrar va primero.
+    var orden={liberada:0,calidad:1,envasado:2,almacen:3};
+    var ver=activas.filter(function(o){return !filtro||o.etapa===filtro;}).sort(function(a,b){return orden[a.etapa]-orden[b.etapa];});
+    $('orTit').textContent='Órdenes activas · '+ver.length+(filtro?' de '+activas.length:'');
+    // Mientras se escribe la O2 no se repinta la lista, para no quitar el foco ni el teclado.
+    var escribiendo=abierta&&$('orO2')&&document.activeElement===$('orO2')&&ver.some(function(o){return o.id===abierta.id;});
+    if(!escribiendo)$('orLista').innerHTML=ver.length?ver.map(tarjeta).join(''):'<small>No hay órdenes '+(filtro?'en esta etapa.':'activas.')+'</small>';
+    var c=D.ordenes.filter(function(o){return o.etapa==='cerrada';}).sort(function(a,b){return String(b.o2En).localeCompare(String(a.o2En));});
+    $('orCerradas').innerHTML=c.length?'<table><tr><th>Orden</th><th>Producto</th><th>Aprobadas</th><th>O2</th><th>Cerró</th></tr>'+c.map(function(o){
+      return '<tr><td>'+h(o.numero)+'</td><td>'+h(o.producto)+'</td><td>'+h(o.aprobadas)+' de '+h(o.hechas)+'</td><td><b>'+h(o.o2)+'</b></td><td>'+h(o.o2Por)+'<br><small>'+fecha(o.o2En)+'</small></td></tr>';}).join('')+'</table>':'<small>Ninguna todavía.</small>';
+  }
+  $('orEtapas').addEventListener('click',function(ev){var b=ev.target.closest('button');if(!b||!D)return;var e=b.getAttribute('data-e');filtro=filtro===e?'':e;pintar();});
+  $('orLista').addEventListener('click',function(ev){
+    var b=ev.target.closest('button');if(!b||ocupado)return;
+    if(b.hasAttribute('data-abrir')){abierta={id:b.getAttribute('data-abrir'),o2:'',error:''};pintar();$('orO2').focus();}
+    else if(b.hasAttribute('data-cancelar')){abierta=null;pintar();}
+  });
+  $('orLista').addEventListener('input',function(ev){if(abierta&&ev.target.id==='orO2')abierta.o2=ev.target.value;});
+  $('orLista').addEventListener('submit',function(ev){
+    ev.preventDefault();if(ocupado||!abierta)return;
+    var o2=$('orO2').value.trim();if(!o2){$('orPE').textContent='Escribe la O2.';return;}
+    var b=ev.target.querySelector('[type=submit]');ocupado=true;b.disabled=true;b.textContent='Cerrando…';
+    llamar('ordCerrarO2',{id:abierta.id,o2:o2},function(){ocupado=false;abierta=null;cargar();},
+      function(m){ocupado=false;b.disabled=false;b.textContent='Cerrar orden';abierta.error=m;$('orPE').textContent=m;});
+  });
+  if(window.orTimer)clearInterval(window.orTimer);
+  window.orTimer=setInterval(function(){if(document.body.getAttribute('data-mod')==='ordenes'&&!document.hidden&&window.poInfo)cargar();},15000);
+  window.orCargar=cargar;cargar();
+})();
+</script>
