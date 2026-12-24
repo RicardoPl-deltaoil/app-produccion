@@ -10,11 +10,6 @@ test('botones por rol',()=>{
   assert.deepEqual(L.acciones('envasado','env2',{...o,asignados:[]}),['iniciar'])
   assert.deepEqual(L.acciones('envasado','env1',{...o,estado:'Pausada'}),['reanudar','cerrar'])
   assert.deepEqual(L.acciones('calidad','c',{...o,estado:'En calidad'}),['dictamen'])
-  const po={...o,estado:'Por O2'}
-  for(const r of ['jefe_produccion','supervisor'])assert.deepEqual(L.acciones(r,'j',po),['cerrar_o2'])
-  for(const r of ['calidad','envasado','almacenista'])assert.deepEqual(L.acciones(r,'x',po),[])
-  assert.equal(L.filtrar('supervisor','ordenes',[po]).length,1)
-  assert.equal(L.filtrar('calidad','cerradas',[po]).length,1)
   assert.deepEqual(L.acciones('calidad','c',o),[])
 })
 test('pestañas y filtros',()=>{

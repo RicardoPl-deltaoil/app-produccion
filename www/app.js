@@ -133,8 +133,6 @@ function tarjeta(o,s){
   if(o.devolucion&&o.material==='Pendiente')h+='<div class="meta falta">Devuelta por '+esc(o.devolucion.por)+': '+esc(o.devolucion.motivo)+'</div>';
   if(o.notaCierre)h+='<div class="meta">Nota de cierre: '+esc(o.notaCierre)+'</div>';
   if(o.motivoRechazo)h+='<div class="meta">Rechazo: '+esc(o.motivoRechazo)+'</div>';
-  if(o.estado==='Por O2')h+='<div class="meta falta">Falta la O2 de SIIGO: jefe o supervisor deben revisar y cerrar.</div>';
-  if(o.o2)h+='<div class="meta">O2 <b>'+esc(o.o2)+'</b> · '+esc((o.o2Registro||{}).por)+'</div>';
   if(alm)h+=tablaEmpaque(o,false);else if(o.empaque&&o.empaque.length)h+='<details><summary>Material de empaque</summary>'+tablaEmpaque(o,false)+'</details>';
   if(acc.length&&!pend)h+='<div class="acciones">'+acc.map(function(a,i){return '<button class="btn'+(i===0?' pri':'')+'" data-id="'+esc(o.id)+'" data-acc="'+a+'">'+esc(L.NOMBRE_ACCION[a])+'</button>';}).join('')+'</div>';
   return h+'</div>';
@@ -157,7 +155,6 @@ function abrirAccion(id,acc){
   if(acc==='reasignar')c='<label>Operarios</label>'+checksOperarios(o.operarios)+'<label>Celular de envasado (opcional)</label>'+env.map(function(u){return '<label class="check"><input type="checkbox" name="env" value="'+esc(u)+'"'+((o.asignados||[]).indexOf(u)>=0?' checked':'')+'>'+esc(u)+'</label>';}).join('');
   if(acc==='cerrar')c='<label>Cantidad real envasada (meta '+num(o.plan)+')</label><input id="hechas" type="number" min="0" step="1" inputmode="numeric" required><label>Lote / fecha FP</label><input id="lote" maxlength="80" value="'+esc(o.lote||'')+'"><label>Nota (obligatoria si queda incompleta)</label><textarea id="nota" maxlength="300"></textarea>';
   if(acc==='dictamen')c='<p>Envasadas: <b>'+num(o.hechas)+'</b> de '+num(o.plan)+(o.notaCierre?'<br><span class="hint">'+esc(o.notaCierre)+'</span>':'')+'</p><label>Unidades aprobadas</label><input id="apr" type="number" min="0" max="'+o.hechas+'" step="1" inputmode="numeric" required value="'+o.hechas+'"><p id="rech" class="hint">Rechazadas: 0</p><label>Motivo del rechazo</label><input id="mot" maxlength="300">';
-  if(acc==='cerrar_o2')c='<p>Revisa lo que registró calidad'+(o.dictamen?' ('+esc(o.dictamen.por)+' · '+esc(cuando(o.dictamen.en))+')':'')+':</p><p>Meta <b>'+num(o.plan)+'</b> · Envasadas <b>'+num(o.hechas)+'</b><br>Aprobadas <b>'+num(o.aprobadas)+'</b> · Rechazadas <b>'+num(o.rechazadas)+'</b>'+(o.motivoRechazo?'<br>Motivo del rechazo: '+esc(o.motivoRechazo):'')+(o.notaCierre?'<br>Nota de envasado: '+esc(o.notaCierre):'')+'</p><label>O2 / número de orden subida a SIIGO</label><input id="o2" maxlength="40" autocomplete="off" required>';
   if(acc==='enviar_aprobacion')c='<p class="hint">Confirma lo que entregas para cada material.</p>'+tablaEmpaque(o,true)+'<label>Nota (opcional)</label><input id="nota" maxlength="300">';
   if(acc==='aceptar_material'&&o.alistado)c='<p class="hint">Alistado por '+esc(o.alistado.por)+' · '+esc(cuando(o.alistado.en))+(o.alistado.nota?'<br>'+esc(o.alistado.nota):'')+'</p>'+tablaEmpaque(o,false);
   $('mbox').innerHTML='<h2>'+esc(L.NOMBRE_ACCION[acc])+'</h2><p class="hint">'+esc(o.numero)+' · '+esc(o.producto)+'</p><form id="fa">'+c+'<div class="err" id="ea"></div><div class="acciones"><button class="btn pri">Confirmar</button><button type="button" class="btn" id="cx">Cancelar</button></div></form>';
@@ -172,7 +169,6 @@ function abrirAccion(id,acc){
       if(acc==='reasignar'){p.operarios=marcados($('fa'),'op');p.asignados=marcados($('fa'),'env');if(!p.operarios.length&&!p.asignados.length)throw new Error('Elige operarios o un celular de envasado.');}
       if(acc==='cerrar'){p.hechas=Number(v('hechas'));p.nota=v('nota');p.lote=v('lote');if(p.hechas<o.plan&&!p.nota)throw new Error('Escribe por qué queda incompleta.');}
       if(acc==='dictamen'){p.aprobadas=Number(v('apr'));p.motivo=v('mot');if(p.aprobadas>o.hechas)throw new Error('No puede superar lo envasado.');if(p.aprobadas<o.hechas&&!p.motivo)throw new Error('Escribe el motivo del rechazo.');}
-      if(acc==='cerrar_o2'){p.o2=v('o2');if(!p.o2)throw new Error('Escribe la O2 para cerrar la orden.');}
       if(acc==='enviar_aprobacion'){p.nota=v('nota');p.items=(o.empaque||[]).map(function(m,i){var x=$('fa').querySelector('[data-ent="'+i+'"]');return {codigo:m.codigo,entregado:Math.max(0,Math.floor(Number(x&&x.value)||0))};});}
     }catch(e){$('ea').textContent=e.message;return;}
     encolar('plantaAccion',p);cerrarModal();render(true);sync();};
