@@ -1,5 +1,7 @@
 # Pedidos y órdenes más rápido y en vivo (sobre la versión 96 del portal web)
 
+Aplicado y publicado el 24 dic 2026 como versión 97 del portal web.
+
 ## Qué cambia
 
 - **Carga.** Al abrir Producción ya se van pidiendo la pantalla y los datos (antes, dos viajes uno detrás del otro
