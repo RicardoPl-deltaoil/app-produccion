@@ -27,11 +27,14 @@ En PRODUCCION_PORTAL_REGISTRO se crea sola la pestaña `APP_CARGAS` la primera v
 2. `python3 -I integrar.py <respaldo> <destino>`. Si algo no está como se espera, no escribe nada.
 3. En el editor: pegar `SolicitudesServidor.gs` y `OrdenesServidor.gs`; crear el archivo de script **MontarServidor**
    (al final de la lista) y el archivo HTML **Montar**. Guardar.
-4. En `/dev`: abrir Producción > Pedidos y órdenes > Montar órdenes. Subir un CSV de prueba y revisar (no escribe).
-5. Con permiso para escribir en ERP_PLANTA: montar **una** orden de prueba, confirmar que se ve en la app de planta
-   y quitarla con "Quitar". El portal nunca ha montado una orden en ERP_PLANTA real, así que esta prueba es la que vale.
-6. Publicar una versión nueva en la implementación del portal web.
-7. Avisar la versión nueva y a cuál volver (bitácora común).
+4. Con permiso para escribir en ERP_PLANTA, desde el editor y sin ingresar al portal: crear por un momento el archivo
+   de script **PruebaMontar** (`PruebaMontar.gs`), correr `adminPruebaMontarPoner`, mirar la orden en la app de planta y
+   correr `adminPruebaMontarQuitar`. Las dos funciones revisan la hoja y dejan el resultado en el registro de ejecución.
+5. **Borrar PruebaMontar** del editor. No debe quedar en una versión publicada.
+6. Si hay quien ingrese como jefe de producción: en `/dev`, abrir Producción > Pedidos y órdenes > Montar órdenes y
+   subir un CSV para revisar (no escribe).
+7. Publicar una versión nueva en la implementación del portal web.
+8. Avisar la versión nueva y a cuál volver (bitácora común).
 
 Volver atrás: publicar la versión anterior. Las órdenes ya montadas se quedan en ERP_PLANTA; se quitan desde el
 panel antes de volver atrás, o a mano en la hoja.

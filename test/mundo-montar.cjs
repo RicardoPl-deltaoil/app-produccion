@@ -31,6 +31,8 @@ function mundo(opciones = {}) {
             return r;
           },
           setNumberFormat: () => r,
+          getValues: () => Array.from({ length: nf }, (_, i) => Array.from({ length: nc }, (_, j) => (h.filas[f - 1 + i] || [])[c - 1 + j] ?? '')),
+          getFormulas: () => Array.from({ length: nf }, () => Array.from({ length: nc }, () => '')),
         };
         return r;
       },
