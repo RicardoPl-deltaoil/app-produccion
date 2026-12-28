@@ -129,7 +129,12 @@ function ordArmar_(rol,app,erp,pedidos,ahora,hoy){
 // ---------- servidor ----------
 function ordRol_(){if(!ordPuedeVer_(CURRENT_ROLE_,CURRENT_MODULES_))throw new Error('No tienes permiso para ver las órdenes.');return CURRENT_ROLE_;}
 // Pantalla "Pedidos y órdenes" (archivo Ordenes.html).
-function ordUi(){ordRol_();return HtmlService.createHtmlOutputFromFile('Ordenes').getContent();}
+function ordUi(){
+  var html=HtmlService.createHtmlOutputFromFile('Ordenes').getContent();
+  // Quien programa también monta órdenes (archivo Montar.html).
+  if(SOL_DECIDEN_[ordRol_()])html+=HtmlService.createHtmlOutputFromFile('Montar').getContent();
+  return html;
+}
 // Lee ERP_PLANTA (solo las abiertas y las terminadas recientes), la deja en caché y anota su huella,
 // que cambia solo si cambia lo que se muestra.
 function ordErpLeer_(hoy){

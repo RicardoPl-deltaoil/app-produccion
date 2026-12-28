@@ -10,7 +10,8 @@ var SOL_COLS_=['id','numero','estado','codigo','producto','cantidad','fechaReque
   'decididoPor','decididoEn','motivo','fechaProgramada','prioridad','herramienta','ordenId','cruce'];
 var SOL_PIDEN_={aux_facturacion:1,admin:1};
 var SOL_DECIDEN_={jefe_produccion:1,admin:1};
-var SOL_FUNCS_={solCrear:1,solAnular:1,solProgramar:1,solRechazar:1,solCruzar:1,solDescruzar:1};
+var SOL_FUNCS_={solCrear:1,solAnular:1,solProgramar:1,solRechazar:1,solCruzar:1,solDescruzar:1,
+  monInicio:1,monRevisar:1,monMontar:1,monQuitar:1,monDeshacer:1}; // mon*: montar órdenes (MontarServidor.gs)
 // Lo único que puede llamar el auxiliar de facturación.
 var SOL_AUX_FUNCS_={getUserRole:1,getPlataformaInfo:1,getBrand:1,ordUi:1,ordInicio:1,ordAlertas:1,ordAlDia:1,solCrear:1,solAnular:1};
 (function(){
