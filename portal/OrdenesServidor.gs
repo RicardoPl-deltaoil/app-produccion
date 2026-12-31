@@ -130,7 +130,7 @@ function ordArmar_(rol,app,erp,pedidos,ahora,hoy){
 function ordRol_(){if(!ordPuedeVer_(CURRENT_ROLE_,CURRENT_MODULES_))throw new Error('No tienes permiso para ver las órdenes.');return CURRENT_ROLE_;}
 // Pantalla "Pedidos y órdenes" (archivo Ordenes.html).
 function ordUi(){
-  var html=HtmlService.createHtmlOutputFromFile('Ordenes').getContent();
+  var html=HtmlService.createHtmlOutputFromFile('ProduccionMenu').getContent()+HtmlService.createHtmlOutputFromFile('Ordenes').getContent();
   // Quien programa también monta órdenes (archivo Montar.html).
   if(SOL_DECIDEN_[ordRol_()])html+=HtmlService.createHtmlOutputFromFile('Montar').getContent();
   return html;

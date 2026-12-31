@@ -347,6 +347,7 @@
   // El portal llama a orCargar cuando algo cambia (por ejemplo, la planta inicia una orden), y puede
   // repetirlo cada segundo mientras relee: esta parte se relee máximo una vez cada 5 segundos.
   window.orCargarBase=window.orCargar;
+  if(window.orVista&&window.pdVistaOr==='mon')window.orVista('mon');
   window.orCargar=function(){
     if(window.orCargarBase)window.orCargarBase();
     if(!modo||!M||pendiente)return;

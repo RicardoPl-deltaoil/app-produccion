@@ -2,6 +2,9 @@
 .or{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);color:#17202a}
 .or>section,.or>div{min-width:0}
 .or [hidden]{display:none!important}
+/* Cada opción del menú lateral muestra solo su parte. */
+.or[data-vista="ped"]>.ord,.or[data-vista="ped"]>#orMontar,.or[data-vista="proc"]>#orNueva,.or[data-vista="proc"]>#orPed,.or[data-vista="proc"]>#orMontar,.or[data-vista="cer"]>#orNueva,.or[data-vista="cer"]>#orPed,.or[data-vista="cer"]>#orMontar,.or[data-vista="mon"]>#orNueva,.or[data-vista="mon"]>#orPed,.or[data-vista="mon"]>.ord{display:none!important}
+.or[data-vista="proc"] .etapa[data-or-e="cerrada"],.or[data-vista="cer"] #orEtapas{display:none!important}
 .or h2{margin:0 0 10px;font-size:18px;color:#17202a}
 .or .ord{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .or .etapas{display:flex;gap:2px;flex-wrap:wrap;border-bottom:2px solid #e4e7ec;margin-bottom:12px}
@@ -78,7 +81,7 @@
   </section>
   <div class="ord" id="orOrd" hidden>
     <section class="panel">
-      <h2>Órdenes de producción</h2>
+      <h2 id="orOrdTit">Órdenes de producción</h2>
       <div id="orRecien"></div>
       <div class="etapas" id="orEtapas" role="tablist"></div>
       <input class="buscar" id="orBuscar" type="search" placeholder="Buscar producto, orden o cliente" aria-label="Buscar orden">
@@ -403,6 +406,23 @@
     llamar('solCrear',{id:idNuevo,codigo:ref[0],cantidad:cant,fechaRequerida:$('orFecha').value,cliente:$('orCli').value,nota:$('orNota').value},
       function(){listo();idNuevo=nuevoId();$('orForm').reset();cargar(true);},function(m){listo();$('orFormErr').textContent=m;});
   });
+  // La vista la escoge el menú lateral.
+  function vista(v){
+    var r=$('orRaiz');if(!r||!v)return;r.setAttribute('data-vista',v);
+    $('orOrdTit').textContent=v==='cer'?'Órdenes cerradas':v==='proc'?'Órdenes en proceso':'Órdenes de producción';
+    if(v==='cer')tab='cerrada';else if(tab==='cerrada')tab='liberada';
+    if(D&&D.ordenes)pintarOrdenes(true);
+    var una=r.querySelector('[data-mo-modo="una"]');
+    if(v==='mon'&&una&&!r.querySelector('[data-mo-modo][aria-pressed="true"]'))una.click();
+  }
+  window.orVista=function(v){window.pdVistaOr=v;vista(v);};
+  // Quien solo ve pedidos y órdenes entra directo aquí: el menú se arma en esta pantalla.
+  if(window.poInfo&&window.poInfo.soloPedidos&&window.pdMenu){
+    var modulo=document.getElementById('mod-produccion');
+    var menu=window.pdMenu(modulo,{vistas:['proc','ped','cer'],alElegir:function(v){window.orVista(v);menu.marcar(v);}});
+    window.pdVistaOr='ped';menu.marcar('ped');if(window.orAlerta)window.orAlerta();
+  }
+  vista(window.pdVistaOr);
   if(window.orTimer)clearInterval(window.orTimer);
   // El portal pregunta por cambios cada ~1 s y llama a orCargar solo cuando algo cambió y la pantalla está a la vista.
   window.orVisible=function(){var r=$('orRaiz');return !!r&&r.offsetParent!==null&&!document.hidden&&!!window.poInfo;};
