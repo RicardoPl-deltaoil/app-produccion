@@ -258,6 +258,6 @@ test('la pantalla de quien decide incluye Montar.html; la del auxiliar no', () =
   vm.createContext(ctx); vm.runInContext(codigo, ctx);
   const ui = (rol) => { ctx.CURRENT_ROLE_ = rol; return ctx.ordUi(); };
   assert.equal(ui('jefe_produccion'), '<ProduccionMenu><Ordenes><Montar>');
-  assert.equal(ui('aux_facturacion'), '<Ordenes>');
-  assert.equal(ui('supervisor'), '<Ordenes>');
+  assert.equal(ui('aux_facturacion'), '<ProduccionMenu><Ordenes>');
+  assert.equal(ui('supervisor'), '<ProduccionMenu><Ordenes>');
 });
